@@ -39,12 +39,12 @@ const DEFAULTS = {
   depotLng: -73.609,
   capacity: 3,       // orders a driver can carry per run
   defaultSvc: 10,    // minutes at each stop (cold drop-off)
-  hotSvc: 10,        // minutes at each stop (hot food / setup)
-  earlyMin: 30,      // OK to arrive this many minutes before the delivery time
+  hotSvc: 25,        // minutes at each stop (hot food / setup)
+  earlyMin: 45,      // OK to arrive this many minutes before the delivery time
   lateMin: 15,       // OK to arrive this many minutes after
   traffic: 1.25,     // multiplier applied to OSRM free-flow drive times
   loadMin: 10,       // minutes to re-load at the store between runs
-  dayStart: '07:00'  // earliest a driver can leave the store
+  dayStart: '08:00'  // earliest a driver can leave the store
 };
 
 function doGet() {
