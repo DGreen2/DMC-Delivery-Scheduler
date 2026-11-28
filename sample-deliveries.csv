@@ -1,0 +1,44 @@
+Invoice Number,Delivery or Pickup,Delivery/Pickup Time,Address,Customer Name,Phone Number,Hot/Cold Food,Pre-Paid,Advance Tip
+1001,Delivery,11:00 AM,"1450 Merrick Rd, Baldwin, NY 11510",Smith Family,516-555-0100,Cold,Yes,$15
+1002,Delivery,12:30 PM,"2200 Grand Ave, Baldwin, NY 11510",Johnson Family,516-555-0101,Cold,No,
+1003,Delivery,12:30 PM,"851 Atlantic Ave, Baldwin, NY 11510",Garcia Family,516-555-0102,Cold,No,
+1004,Delivery,12:00 PM,"300 Sunrise Hwy, Freeport, NY 11520",Rossi Family,516-555-0103,Cold,No,
+1005,Delivery,11:00 AM,"45 W Merrick Rd, Freeport, NY 11520",Cohen Family,516-555-0104,Cold,Yes,
+1006,Delivery,11:30 AM,"110 Woodcleft Ave, Freeport, NY 11520",Murphy Family,516-555-0105,Hot,Yes,
+1007,Delivery,1:00 PM,"250 Sunrise Hwy, Rockville Centre, NY 11570",Patel Family,516-555-0106,Cold,Yes,
+1008,Delivery,12:00 PM,"30 N Village Ave, Rockville Centre, NY 11570",Nguyen Family,516-555-0107,Cold,Yes,
+1009,Delivery,12:00 PM,"120 Atlantic Ave, Oceanside, NY 11572",Brown Family,516-555-0108,Hot,Yes,
+1010,Delivery,12:00 PM,"3050 Long Beach Rd, Oceanside, NY 11572",Lee Family,516-555-0109,Cold,Yes,
+1011,Delivery,11:30 AM,"1950 Merrick Ave, Merrick, NY 11566",Walsh Family,516-555-0110,Hot,Yes,
+1012,Delivery,12:30 PM,"2150 Sunrise Hwy, Merrick, NY 11566",Kim Family,516-555-0111,Cold,Yes,
+1013,Delivery,11:00 AM,"2700 Jerusalem Ave, Bellmore, NY 11710",Davis Family,516-555-0112,Cold,Yes,
+1014,Delivery,12:00 PM,"1500 Newbridge Rd, North Bellmore, NY 11710",Moore Family,516-555-0113,Cold,Yes,
+1015,Delivery,12:00 PM,"3300 Jerusalem Ave, Wantagh, NY 11793",Clark Family,516-555-0114,Cold,Yes,
+1016,Delivery,12:30 PM,"1260 Wantagh Ave, Wantagh, NY 11793",Smith Family,516-555-0115,Cold,Yes,
+1017,Delivery,12:00 PM,"155 Atlantic Ave, Lynbrook, NY 11563",Johnson Family,516-555-0116,Cold,No,
+1018,Delivery,12:30 PM,"49 Union Ave, Lynbrook, NY 11563",Garcia Family,516-555-0117,Cold,No,
+1019,Delivery,12:00 PM,"400 Main St, East Rockaway, NY 11518",Rossi Family,516-555-0118,Cold,Yes,
+1020,Delivery,12:00 PM,"30 Rockaway Ave, Valley Stream, NY 11580",Cohen Family,516-555-0119,Cold,Yes,
+1021,Delivery,11:30 AM,"100 Franklin Ave, Valley Stream, NY 11580",Murphy Family,516-555-0120,Hot,No,$10
+1022,Delivery,11:30 AM,"50 Front St, Hempstead, NY 11550",Patel Family,516-555-0121,Hot,No,$15
+1023,Delivery,11:30 AM,"500 Fulton Ave, Hempstead, NY 11550",Nguyen Family,516-555-0122,Cold,Yes,$20
+1024,Delivery,11:30 AM,"600 Franklin Ave, Garden City, NY 11530",Brown Family,516-555-0123,Cold,No,
+1025,Delivery,12:00 PM,"1000 Stewart Ave, Garden City, NY 11530",Lee Family,516-555-0124,Cold,Yes,$5
+1026,Delivery,11:00 AM,"900 Nassau Rd, Uniondale, NY 11553",Walsh Family,516-555-0125,Cold,Yes,
+1027,Delivery,12:00 PM,"1050 Front St, Uniondale, NY 11553",Kim Family,516-555-0126,Cold,Yes,
+1028,Delivery,12:00 PM,"170 Babylon Tpke, Roosevelt, NY 11575",Davis Family,516-555-0127,Cold,No,$10
+1029,Delivery,11:00 AM,"280 Hempstead Ave, West Hempstead, NY 11552",Moore Family,516-555-0128,Cold,No,
+1030,Delivery,11:00 AM,"300 Hempstead Tpke, West Hempstead, NY 11552",Clark Family,516-555-0129,Cold,Yes,
+1031,Delivery,12:30 PM,"80 Austin Blvd, Island Park, NY 11558",Smith Family,516-555-0130,Cold,Yes,$5
+1032,Delivery,12:30 PM,"10 W Park Ave, Long Beach, NY 11561",Johnson Family,516-555-0131,Hot,No,
+1033,Delivery,12:00 PM,"200 E Park Ave, Long Beach, NY 11561",Garcia Family,516-555-0132,Cold,Yes,$20
+1034,Delivery,11:30 AM,"3900 Merrick Rd, Seaford, NY 11783",Rossi Family,516-555-0133,Cold,No,$20
+1035,Delivery,11:30 AM,"3760 Merrick Rd, Seaford, NY 11783",Cohen Family,516-555-0134,Cold,No,
+1036,Delivery,12:00 PM,"4300 Merrick Rd, Massapequa, NY 11758",Murphy Family,516-555-0135,Cold,No,
+1037,Delivery,12:00 PM,"6 Broadway, Massapequa, NY 11758",Patel Family,516-555-0136,Cold,Yes,
+1038,Delivery,12:30 PM,"150 Hempstead Ave, Malverne, NY 11565",Nguyen Family,516-555-0137,Cold,No,
+1039,Delivery,12:00 PM,"1 Bayview Ave, Baldwin, NY 11510",Brown Family,516-555-0138,Cold,Yes,$10
+1040,Delivery,12:00 PM,"725 Merrick Rd, Baldwin, NY 11510",Lee Family,516-555-0139,Cold,No,
+1100,Pickup,10:30 AM,,Pickup One,516-555-0900,Cold,Yes,
+1101,Pickup,1:30 PM,,Pickup Two,516-555-0910,Cold,Yes,
+1102,Pickup,3:00 PM,,Pickup Three,516-555-0920,Cold,Yes,

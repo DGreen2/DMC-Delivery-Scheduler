@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DMC Delivery Scheduler</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--brand:#8a1c2b;--brand2:#b5303f;--ink:#222;--mut:#6b7280;--line:#e5e7eb;--bg:#f6f4f1;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.hidden{display:none!important}
+button,select,input,textarea{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px}
+button:hover{background:#f3f4f6}
+button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+button.pri:hover{background:var(--brand2)}
+button.danger{color:var(--bad);border-color:#f0c4c4}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{border:1px solid #cfd4dc;border-radius:8px;padding:7px 9px;background:#fff;max-width:100%}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 2px}
+.demo{background:#fff3cd;color:#664d03;padding:6px 12px;font-size:13px;text-align:center}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:10px;z-index:3000;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:.95}
+#busy{position:fixed;top:0;left:0;right:0;background:var(--brand);color:#fff;text-align:center;padding:6px;z-index:2500;font-size:14px}
+/* home */
+.home{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}
+.home h1{margin:0 0 4px;color:var(--brand);font-size:26px}
+.home p{margin:0 0 28px;color:var(--mut)}
+.big{display:block;width:100%;padding:16px;font-size:18px;margin:10px 0;border-radius:12px}
+.home form{margin-top:14px;text-align:left;background:#fff;padding:14px;border-radius:12px;border:1px solid var(--line)}
+.home form input,.home form select{width:100%;margin-bottom:10px}
+.msg{color:var(--bad);margin-top:12px;min-height:20px}
+.ver{font-size:12px;font-weight:400;color:var(--mut)}
+.home .ver{margin-top:24px}
+/* top bars */
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;position:sticky;top:0;z-index:50}
+.top h2{margin:0;font-size:17px;color:var(--brand)}
+.top .sp{flex:1}
+.tabs{display:flex;gap:4px;padding:8px 14px 0;flex-wrap:wrap}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:#ece8e3}
+.tabs button.on{background:#fff;font-weight:600;color:var(--brand)}
+.panel{background:#fff;border:1px solid var(--line);margin:0 14px 14px;padding:12px;border-radius:0 10px 10px 10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;background:#e5e7eb;color:#374151;white-space:nowrap}
+.badge.act{background:#dcfce7;color:var(--ok)}
+.badge.hot{background:#fee2e2;color:var(--bad)}
+.badge.cold{background:#dbeafe;color:#1d4ed8}
+.badge.paid{background:#dcfce7;color:var(--ok)}
+.badge.collect{background:#fef3c7;color:var(--warn)}
+.badge.tip{background:#ede9fe;color:#6d28d9}
+.badge.out{background:#fef3c7;color:var(--warn)}
+.badge.del{background:#dcfce7;color:var(--ok)}
+.sum{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;color:var(--mut)}
+.sum b{color:var(--ink)}
+.notice{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:8px;padding:8px 12px;margin-bottom:10px}
+/* table */
+.tblwrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:#faf8f6;z-index:2;white-space:nowrap}
+tr.grp td{background:#faf3ee;font-weight:600;color:var(--brand)}
+tr.warn td{background:#fff7ed}
+tr.late td.eta{color:var(--bad);font-weight:600}
+tr.done td{opacity:.55}
+td.addr small,td small{color:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+/* schedule */
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
+.card h3{margin:0 0 6px;font-size:16px}
+.run{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+.run .rh{font-weight:600;font-size:13px;color:var(--mut)}
+.stop{display:flex;gap:8px;padding:3px 0;font-size:13.5px}
+.stop .n{flex:none;width:20px;height:20px;border-radius:50%;background:#374151;color:#fff;text-align:center;font-size:12px;line-height:20px}
+/* map */
+#map{height:65vh;min-height:380px;border-radius:10px;border:1px solid var(--line)}
+.pin{width:28px;height:28px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;text-align:center;line-height:28px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.legend span{margin-right:12px;font-size:13px}
+/* settings */
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}
+.drow{display:grid;grid-template-columns:34px 1fr 1fr;gap:8px;align-items:center;margin-bottom:6px}
+/* modal */
+#modalRoot .back{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px}
+#modalRoot .modal{background:#fff;border-radius:12px;padding:16px;max-width:760px;width:100%}
+.modal h3{margin:0 0 8px}
+.modal .row{display:flex;gap:10px;flex-wrap:wrap}
+.modal .row>div{flex:1;min-width:150px}
+.modal input,.modal select,.modal textarea{width:100%}
+.modal .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+/* driver */
+.dwrap{max-width:640px;margin:0 auto;padding:10px}
+.dcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.dcard.done{opacity:.55}
+.dcard .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dcard .num{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;text-align:center;line-height:30px;font-weight:700;flex:none}
+.dcard .tm{font-size:18px;font-weight:700}
+.dcard .addr{font-size:17px;margin:6px 0}
+.dcard .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dcard .btns a,.dcard .btns button{flex:1;min-width:90px;text-align:center;padding:10px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
+.dcard .btns .go{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.dcard .btns .fin{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:600}
+.rhead{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0 6px}
+.rhead h3{margin:0}
+@media print{.top,.tabs,.bar,#toast,.noprint{display:none!important}.panel{border:none;margin:0}body{background:#fff}}
+</style>
+</head>
+<body>
+<div id="demoBanner" class="demo hidden"></div>
+<div id="busy" class="hidden"></div>
+<div id="toast"></div>
+
+<!-- HOME -->
+<section id="home" class="home">
+  <h1>Delicious Moments Catering</h1>
+  <p>Delivery Scheduler</p>
+  <button class="big pri" id="btnAdmin">Admin Login</button>
+  <button class="big" id="btnDriver">Driver Login</button>
+  <form id="adminForm" class="hidden">
+    <label>Admin passcode</label>
+    <input type="password" id="adminPass" autocomplete="current-password">
+    <button class="pri" style="width:100%">Sign in</button>
+  </form>
+  <form id="driverForm" class="hidden">
+    <label>Driver</label>
+    <select id="driverSel"></select>
+    <label>Passcode</label>
+    <input type="password" id="driverPass" autocomplete="current-password">
+    <button class="pri" style="width:100%">Sign in</button>
+  </form>
+  <div class="msg" id="homeMsg"></div>
+  <div class="ver">Version <span data-ver></span></div>
+</section>
+
+<!-- ADMIN -->
+<section id="admin" class="hidden">
+  <div class="top">
+    <h2>DMC Admin <span class="ver" data-ver></span></h2>
+    <select id="daySel" title="Delivery day"></select>
+    <span id="dayBadge"></span>
+    <button id="btnMakeActive" class="hidden">Make active day</button>
+    <span class="sp"></span>
+    <button id="btnRefresh">Refresh</button>
+    <button id="btnOut">Log out</button>
+  </div>
+  <div class="tabs" id="adminTabs">
+    <button data-tab="stops">Stops</button>
+    <button data-tab="schedule">Schedule</button>
+    <button data-tab="map">Map</button>
+    <button data-tab="settings">Settings</button>
+  </div>
+  <div class="panel" id="adminBody"></div>
+</section>
+
+<!-- DRIVER -->
+<section id="driver" class="hidden">
+  <div class="top">
+    <h2><span id="drvName"></span> <span class="ver" data-ver></span></h2>
+    <span id="drvDay" class="badge"></span>
+    <span class="sp"></span>
+    <button id="drvRefresh">Refresh</button>
+    <button id="drvOut">Log out</button>
+  </div>
+  <div class="tabs" id="drvTabs">
+    <button data-tab="list">Stops</button>
+    <button data-tab="map">Map</button>
+  </div>
+  <div class="dwrap" id="drvBody"></div>
+</section>
+
+<div id="modalRoot"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   CONFIG - paste your Apps Script web app URL here (see SETUP.md).
+   Leave blank to run in DEMO MODE (fake backend that lives in this browser).
+   ===================================================================== */
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
+const APP_VERSION = "v1.0";   // bump on every change and add a line to CHANGELOG.md
+
+const OSRM = "https://router.project-osrm.org";
+const NOMINATIM = "https://nominatim.openstreetmap.org/search";
+const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#008080", "#9a6324", "#800000"];
+const DEFAULT_SETTINGS = {
+  activeDay: "", driverNames: ["Driver 1", "Driver 2", "Driver 3", "Driver 4", "Driver 5"],
+  depotName: "Delicious Moments Catering", depotAddress: "Merrick Rd, Baldwin, NY", depotLat: 40.6565, depotLng: -73.609,
+  capacity: 3, defaultSvc: 10, hotSvc: 10, earlyMin: 30, lateMin: 15, traffic: 1.25, loadMin: 10, dayStart: "07:00"
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+let S = {
+  role: null, driver: null, pass: "", settings: null, days: [], day: "", stops: [], passcodes: {},
+  tab: "stops", f: { type: "all", driver: "all", q: "", sort: "time" },
+  mapDriver: "all", mapRoutes: false, depot: null, drvTab: "list", info: null
+};
+
+/* ---------------------------------------------------------------- utils */
+function p2(n) { return String(n).padStart(2, "0"); }
+function toMin(t) { const m = /^(\d{1,2}):(\d{2})/.exec(t || ""); return m ? (+m[1]) * 60 + (+m[2]) : NaN; }
+function to24(min) { min = Math.round(min); return p2(Math.floor(min / 60) % 24) + ":" + p2(((min % 60) + 60) % 60); }
+function fmt12(t) {
+  const m = toMin(t); if (isNaN(m)) return t || "—";
+  let h = Math.floor(m / 60); const mi = m % 60; const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return h + ":" + p2(mi) + " " + ap;
+}
+function parseTime(raw) {
+  let s = String(raw || "").trim().toLowerCase(); if (!s) return "";
+  if (/noon/.test(s)) return "12:00"; if (/midnight/.test(s)) return "00:00";
+  s = s.replace(/(\d)t(\d)/, "$1 $2").replace(/\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}/, " ");
+  const ok = (h, mi) => (h >= 0 && h < 24 && mi >= 0 && mi < 60) ? p2(h) + ":" + p2(mi) : "";
+  let m = /(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*([ap])\.?\s*m?/.exec(s);
+  if (m) { let h = +m[1]; const mi = +(m[2] || 0); if (m[3] === "p" && h < 12) h += 12; if (m[3] === "a" && h === 12) h = 0; return ok(h, mi); }
+  m = /(\d{1,2}):(\d{2})/.exec(s); if (m) return ok(+m[1], +m[2]);
+  m = /^\s*(\d{3,4})\s*$/.exec(s); if (m) { const v = m[1].padStart(4, "0"); return ok(+v.slice(0, 2), +v.slice(2)); }
+  return "";
+}
+function guessTown(addr) {
+  const parts = String(addr || "").split(",").map(x => x.trim()).filter(Boolean);
+  for (let i = 1; i < parts.length; i++) if (/^(NY|New York)\b/i.test(parts[i])) return parts[i - 1];
+  if (parts.length >= 2) return parts[1].replace(/\b(NY|New York)\b.*$/i, "").trim();
+  return "";
+}
+const townOf = s => s.town || guessTown(s.address);
+const isDel = s => s.type !== "Pickup";
+const hasXY = s => s.lat !== "" && s.lng !== "" && !isNaN(parseFloat(s.lat)) && !isNaN(parseFloat(s.lng));
+function hav(a, b) {
+  const R = 6371, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function toast(msg, ms) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), ms || 3200);
+}
+let busyCount = 0;
+function busyStart(msg) { busyCount++; $("busy").textContent = msg; $("busy").classList.remove("hidden"); }
+function busyText(msg) { $("busy").textContent = msg; }
+function busyEnd() { busyCount = Math.max(0, busyCount - 1); if (!busyCount) $("busy").classList.add("hidden"); }
+async function guard(fn) {
+  try { return await fn(); }
+  catch (e) {
+    console.error(e);
+    if (e.auth && S.role) { logout(); $("homeMsg").textContent = "Session expired - sign in again."; return; }
+    toast(e.message || String(e), 5000);
+  }
+}
+function openModal(html) {
+  closeModal();
+  const d = document.createElement("div"); d.className = "back"; d.innerHTML = `<div class="modal">${html}</div>`;
+  d.addEventListener("mousedown", e => { if (e.target === d) closeModal(); });
+  $("modalRoot").appendChild(d); return d.firstChild;
+}
+function closeModal() { $("modalRoot").innerHTML = ""; }
+const modalOpen = () => !!$("modalRoot").firstChild;
+
+/* ---------------------------------------------------------------- csv */
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/)[0] || "";
+  const delim = [",", "\t", ";"].map(d => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === delim) { row.push(cur); cur = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cur); cur = ""; rows.push(row); row = []; }
+    else cur += c;
+  }
+  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ""));
+}
+
+/* ---------------------------------------------------------------- api */
+async function api(action, data) {
+  const body = Object.assign({ role: S.role || "public", driver: S.driver, passcode: S.pass, action }, data || {});
+  if (!SCRIPT_URL) return demoApi(body);
+  const res = await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  let out; try { out = await res.json(); } catch (e) { throw new Error("Could not reach the server. Check SCRIPT_URL / deployment access."); }
+  if (!out.ok) { const e = new Error(out.error === "auth" ? "Wrong passcode" : out.error); e.auth = out.error === "auth"; throw e; }
+  return out;
+}
+
+/* ---------------------------------------------------------------- demo backend */
+const DEMO_KEY = "dmc_demo_v1";
+function demoState() {
+  let d; try { d = JSON.parse(localStorage.getItem(DEMO_KEY)); } catch (e) { }
+  if (!d) d = { settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), pass: { admin: "admin", 1: "1111", 2: "2222", 3: "3333", 4: "4444", 5: "5555" }, days: {} };
+  return d;
+}
+async function demoApi(b) {
+  const d = demoState(), s = d.settings, save = () => localStorage.setItem(DEMO_KEY, JSON.stringify(d));
+  const depot = { name: s.depotName, address: s.depotAddress, lat: s.depotLat, lng: s.depotLng };
+  if (b.action === "info") return { ok: true, drivers: s.driverNames.map((name, i) => ({ n: i + 1, name })), activeDay: s.activeDay, depot };
+  let who = null;
+  if (b.role === "admin" && b.passcode && b.passcode === d.pass.admin) who = { role: "admin" };
+  else if (b.role === "driver") { const n = +b.driver; if (n >= 1 && n <= s.driverNames.length && b.passcode && b.passcode === d.pass[n]) who = { role: "driver", driver: n }; }
+  if (!who) { const e = new Error("Wrong passcode"); e.auth = true; throw e; }
+  const blank = () => ({ id: "", invoice: "", type: "Delivery", time: "", address: "", town: "", customer: "", phone: "", food: "", prepaid: "", tip: "", lat: "", lng: "", driver: "", run: "", seq: "", depart: "", eta: "", status: "", svc: "", locked: "", notes: "", outAt: "", doneAt: "" });
+  const clean = raw => { const o = {}; Object.keys(blank()).forEach(k => { if (raw[k] != null) o[k] = String(raw[k]).trim().slice(0, 500); }); if (o.type !== undefined) o.type = /pick/i.test(o.type) ? "Pickup" : "Delivery"; return o; };
+  const nowS = () => { const n = new Date(); return n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate()) + " " + p2(n.getHours()) + ":" + p2(n.getMinutes()); };
+  const setStatus = (st, v) => { st.status = v; if (v === "out") { st.outAt = nowS(); st.doneAt = ""; } else if (v === "delivered") { st.doneAt = nowS(); if (!st.outAt) st.outAt = st.doneAt; } else { st.outAt = ""; st.doneAt = ""; } };
+  const adminLoad = day => {
+    const days = Object.keys(d.days); day = day || s.activeDay || days[0] || ""; if (!d.days[day]) day = days[0] || "";
+    const passcodes = {}; for (let n = 1; n <= s.driverNames.length; n++) passcodes[n] = d.pass[n] || "";
+    return { ok: true, role: "admin", settings: JSON.parse(JSON.stringify(s)), days, day, passcodes, stops: day ? JSON.parse(JSON.stringify(d.days[day])) : [] };
+  };
+  if (who.role === "driver") {
+    const stops = d.days[s.activeDay] || [];
+    if (b.action === "status") {
+      const st = stops.find(x => x.id === b.id && String(x.driver) === String(who.driver)); if (!st) throw new Error("Stop not found.");
+      setStatus(st, b.status || ""); save();
+    } else if (b.action === "runOut") {
+      stops.forEach(x => { if (String(x.driver) === String(who.driver) && String(x.run) === String(b.run) && !x.status) setStatus(x, "out"); }); save();
+    }
+    const mine = stops.filter(x => String(x.driver) === String(who.driver) && x.type !== "Pickup").sort((a, c) => (+a.run || 999) - (+c.run || 999) || (+a.seq || 999) - (+c.seq || 999));
+    return { ok: true, role: "driver", driver: { n: who.driver, name: s.driverNames[who.driver - 1] }, day: s.activeDay, depot, stops: JSON.parse(JSON.stringify(mine)) };
+  }
+  switch (b.action) {
+    case "login": case "load": return adminLoad(b.day);
+    case "import": {
+      const name = String(b.sheet || "").replace(/[\[\]*\/\\?:]/g, "-").trim().slice(0, 60);
+      if (!name) throw new Error("Enter a name for the day (e.g. 2026-12-24).");
+      if (d.days[name] && !b.replace) throw new Error('A day named "' + name + '" already exists.');
+      d.days[name] = (b.stops || []).map(r => Object.assign(blank(), clean(r), { id: uid() }));
+      if (!s.activeDay || b.makeActive) s.activeDay = name;
+      save(); return adminLoad(name);
+    }
+    case "update": {
+      const stops = d.days[b.day]; if (!stops) throw new Error("Day not found.");
+      (b.patches || []).forEach(p => { const st = stops.find(x => x.id === p.id); if (!st) return; const c = clean(p.patch || {}); Object.keys(c).forEach(k => { if (k === "id" || k === "outAt" || k === "doneAt") return; if (k === "status") setStatus(st, c.status); else st[k] = c[k]; }); });
+      save(); return adminLoad(b.day);
+    }
+    case "add": d.days[b.day].push(Object.assign(blank(), clean(b.stop || {}), { id: uid() })); save(); return adminLoad(b.day);
+    case "delete": d.days[b.day] = d.days[b.day].filter(x => (b.ids || []).indexOf(x.id) < 0); save(); return adminLoad(b.day);
+    case "setActive": if (!d.days[b.day]) throw new Error("Day not found."); s.activeDay = b.day; save(); return adminLoad(b.day);
+    case "deleteDay": delete d.days[b.day]; if (s.activeDay === b.day) s.activeDay = ""; save(); return adminLoad("");
+    case "saveSettings": {
+      const inc = b.settings || {};
+      if (Array.isArray(inc.driverNames)) s.driverNames = inc.driverNames.map((n, i) => String(n || "").trim() || "Driver " + (i + 1)).slice(0, 8);
+      ["depotName", "depotAddress", "dayStart"].forEach(k => { if (inc[k] !== undefined) s[k] = String(inc[k]); });
+      ["depotLat", "depotLng", "capacity", "defaultSvc", "hotSvc", "earlyMin", "lateMin", "traffic", "loadMin"].forEach(k => { if (inc[k] !== undefined && inc[k] !== "") { const v = Number(inc[k]); if (isNaN(v)) throw new Error("Bad number for " + k); s[k] = v; } });
+      const pcs = b.passcodes || {};
+      for (let n = 1; n <= 8; n++) { if (n > s.driverNames.length) { delete d.pass[n]; continue; } if (pcs[n] !== undefined) { const c = String(pcs[n]).trim(); if (c) d.pass[n] = c; else delete d.pass[n]; } }
+      if (b.adminPasscode) { if (String(b.adminPasscode).length < 4) throw new Error("Admin passcode must be at least 4 characters."); d.pass.admin = String(b.adminPasscode); }
+      save(); return adminLoad(b.day);
+    }
+  }
+  throw new Error("Unknown action");
+}
+
+/* ---------------------------------------------------------------- geocode / OSRM */
+const geoCache = (() => { try { return JSON.parse(localStorage.getItem("dmc_geo") || "{}"); } catch (e) { return {}; } })();
+function saveGeo() { try { localStorage.setItem("dmc_geo", JSON.stringify(geoCache)); } catch (e) { } }
+async function nominatim(q) {
+  const url = NOMINATIM + "?format=jsonv2&addressdetails=1&limit=1&countrycodes=us&viewbox=-74.3,41.2,-71.8,40.5&q=" + encodeURIComponent(q);
+  const r = await fetch(url, { headers: { "Accept": "application/json" } });
+  if (!r.ok) throw new Error("Geocoder error " + r.status);
+  const j = await r.json(); if (!j.length) return null;
+  const a = j[0].address || {};
+  const town = (a.hamlet || a.village || a.town || a.city || a.suburb || "").replace(/^(incorporated\s+)?(village|city|town|hamlet)\s+of\s+/i, "");
+  return { lat: (+j[0].lat).toFixed(6), lng: (+j[0].lon).toFixed(6), town };
+}
+async function geocode(addr) {
+  const key = addr.toLowerCase().replace(/\s+/g, " ").trim();
+  if (geoCache[key]) return geoCache[key];
+  const tries = [addr];
+  const stripped = addr.replace(/\b(apt|apartment|unit|suite|ste|fl|floor)\.?\s*#?\s*\w+/ig, "").replace(/#\s*\w+/g, "").replace(/\s{2,}/g, " ").replace(/\s+,/g, ",");
+  if (stripped !== addr) tries.push(stripped);
+  if (!/\b(NY|New York)\b/i.test(addr)) tries.push(stripped + ", NY");
+  for (const t of tries) {
+    const g = await nominatim(t); await sleep(1100);
+    if (g) { geoCache[key] = g; saveGeo(); return g; }
+  }
+  return null;
+}
+async function geocodeStops(list) {
+  const patches = []; let ok = 0, fail = 0;
+  busyStart("Locating addresses…");
+  try {
+    for (let i = 0; i < list.length; i++) {
+      busyText("Locating addresses… " + (i + 1) + " / " + list.length);
+      let g = null; try { g = await geocode(list[i].address); } catch (e) { console.warn(e); }
+      if (g) { ok++; patches.push({ id: list[i].id, patch: { lat: g.lat, lng: g.lng, town: list[i].town || g.town } }); } else fail++;
+      if (patches.length >= 10 || (i === list.length - 1 && patches.length)) {
+        const r = await api("update", { day: S.day, patches: patches.splice(0) }); S.stops = r.stops; if (S.role === "admin") renderAdminBody();
+      }
+    }
+  } finally { busyEnd(); }
+  toast("Located " + ok + " address" + (ok === 1 ? "" : "es") + (fail ? "; " + fail + " not found - edit those stops and fix the address." : "."), 6000);
+}
+async function osrmMatrix(pts, traffic) {
+  const n = pts.length;
+  const fallback = () => pts.map(a => pts.map(b => hav(a, b) * 1.3 / 40 * 60));
+  if (n > 99) return { D: fallback(), approx: true };
+  try {
+    const coords = pts.map(p => p[1].toFixed(6) + "," + p[0].toFixed(6)).join(";");
+    const r = await fetch(OSRM + "/table/v1/driving/" + coords + "?annotations=duration");
+    const j = await r.json(); if (j.code !== "Ok") throw new Error(j.code);
+    const fb = fallback(); let approx = false;
+    const D = j.durations.map((row, i) => row.map((v, k) => { if (v == null) { approx = true; return fb[i][k]; } return i === k ? 0 : v / 60 * traffic; }));
+    return { D, approx };
+  } catch (e) { console.warn("OSRM failed", e); return { D: fallback(), approx: true }; }
+}
+const routeCache = {};
+async function osrmRoute(pts) {
+  const coords = pts.map(p => p[1].toFixed(6) + "," + p[0].toFixed(6)).join(";");
+  if (routeCache[coords]) return routeCache[coords];
+  try {
+    const r = await fetch(OSRM + "/route/v1/driving/" + coords + "?overview=full&geometries=geojson");
+    const j = await r.json(); if (j.code !== "Ok") throw new Error(j.code);
+    return (routeCache[coords] = j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]));
+  } catch (e) { return pts; }
+}
+
+/* ---------------------------------------------------------------- solver (simulated annealing) */
+/* stops: [{time, svc, fixed}] fixed = driver index (0-based) it must stay with, or -1.
+   D: minute matrix, index 0 = depot, stop k = k+1. Returns per-stop {d, run, seq, dep, eta}. */
+function solve(stops, D, cfg) {
+  const n = stops.length, nd = cfg.nDrivers, cap = cfg.capacity;
+  const T = stops.map(s => toMin(s.time)), ws = T.map(t => t - cfg.early), we = T.map(t => t + cfg.late), svc = stops.map(s => s.svc);
+  const fixed = stops.map(s => s.fixed);
+  const dayStart = toMin(cfg.dayStart) || 420;
+
+  function sched(runs) {
+    let t = dayStart; const info = [];
+    for (const run of runs) {
+      if (!run.length) continue;
+      let cum = 0, prev = 0, need = -1e9, tr = 0, sv = 0; const off = [];
+      for (const k of run) { const leg = D[prev][k + 1]; tr += leg; cum += leg; off.push(cum); if (ws[k] - cum > need) need = ws[k] - cum; cum += svc[k]; sv += svc[k]; prev = k + 1; }
+      const back = D[prev][0]; tr += back; cum += back;
+      const dep = Math.max(t, need);
+      info.push({ run, dep, off, cum, tr, sv });
+      t = dep + cum + cfg.load;
+    }
+    return info;
+  }
+  const off = new Float64Array(Math.max(cap, 8) + 1);
+  function cost(runs) {   // allocation-free version of sched() for the hot loop
+    let t = dayStart, late = 0, dev = 0, travel = 0, busy = 0;
+    for (let ri = 0; ri < runs.length; ri++) {
+      const run = runs[ri], L = run.length; if (!L) continue;
+      let cum = 0, prev = 0, need = -1e9, sv = 0;
+      for (let j = 0; j < L; j++) { const k = run[j]; cum += D[prev][k + 1]; off[j] = cum; if (ws[k] - cum > need) need = ws[k] - cum; cum += svc[k]; sv += svc[k]; prev = k + 1; }
+      cum += D[prev][0];
+      const dep = need > t ? need : t;
+      for (let j = 0; j < L; j++) { const k = run[j], a = dep + off[j]; if (a > we[k]) late += a - we[k]; dev += a > T[k] ? a - T[k] : T[k] - a; }
+      travel += cum - sv; busy += cum; t = dep + cum + cfg.load;
+    }
+    return late * 50 + travel + dev * 0.05 + (busy / 60) * (busy / 60) * 4;
+  }
+
+  // initial: time-ordered, balanced across drivers, chunked into runs of `cap`
+  const order = stops.map((_, i) => i).sort((a, b) => T[a] - T[b]);
+  const lists = Array.from({ length: nd }, () => []);
+  for (const k of order) {
+    let d = fixed[k]; if (d < 0) { d = 0; for (let i = 1; i < nd; i++) if (lists[i].length < lists[d].length) d = i; }
+    lists[d].push(k);
+  }
+  let cur = lists.map(l => { const runs = []; for (let i = 0; i < l.length; i += cap) runs.push(l.slice(i, i + cap)); return runs; });
+  let best = null, bestCost = Infinity;
+  const clone = sol => sol.map(runs => runs.map(r => r.slice()));
+  const total = costs => costs.reduce((a, b) => a + b, 0);
+  const rnd = m => Math.floor(Math.random() * m);
+  const pick = sol => { for (let t = 0; t < 50; t++) { const d = rnd(nd); if (!sol[d].length) continue; const r = rnd(sol[d].length), i = rnd(sol[d][r].length); return [d, r, i]; } return null; };
+  const tidy = runs => runs.filter(r => r.length);
+
+  const budget = cfg.ms || 3000, share = [0.5, 0.25, 0.25], startTemp = [25, 5, 5];
+  for (let chain = 0; chain < 3; chain++) {
+    let sol = chain === 0 || !best ? clone(cur) : clone(best);
+    let cs = sol.map(cost), tot = total(cs);
+    if (tot < bestCost) { bestCost = tot; best = clone(sol); }
+    const ms = budget * share[chain], t0 = Date.now(); let temp = startTemp[chain];
+    for (let it = 0; ; it++) {
+      if ((it & 255) === 0) { const f = (Date.now() - t0) / ms; if (f >= 1) break; temp = startTemp[chain] * Math.pow(0.01 / startTemp[chain], f); }
+      const mv = Math.random();
+      if (mv < 0.1) { // move a whole run to another driver
+        const d = rnd(nd), td = rnd(nd); if (d === td || !sol[d].length) continue;
+        const r = rnd(sol[d].length), run = sol[d][r]; if (run.some(k => fixed[k] >= 0)) continue;
+        const A = sol[d].map(x => x.slice()); A.splice(r, 1);
+        const B = sol[td].map(x => x.slice()); B.splice(rnd(B.length + 1), 0, run.slice());
+        const c1 = cost(A), c2 = cost(B), delta = c1 + c2 - cs[d] - cs[td];
+        if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[d] = A; sol[td] = B; cs[d] = c1; cs[td] = c2; tot += delta; }
+      } else if (mv < 0.6) { // relocate
+        const p = pick(sol); if (!p) break; const [d, r, i] = p, k = sol[d][r][i];
+        const td = fixed[k] >= 0 ? fixed[k] : rnd(nd);
+        const A = sol[d].map(x => x.slice()); const B = td === d ? A : sol[td].map(x => x.slice());
+        A[r].splice(i, 1);
+        const ri = rnd(B.length + 1);
+        if (ri === B.length || (td === d && ri >= B.length)) B.splice(rnd(B.length + 1), 0, [k]);
+        else { if (B[ri].length >= cap) continue; B[ri].splice(rnd(B[ri].length + 1), 0, k); }
+        const An = tidy(A), Bn = td === d ? null : tidy(B);
+        const fin = td === d ? tidy(B) : An;
+        const cA = td === d ? cost(fin) : cost(An), cB = td === d ? 0 : cost(Bn);
+        const delta = td === d ? cA - cs[d] : (cA + cB) - (cs[d] + cs[td]);
+        if (delta < 0 || Math.random() < Math.exp(-delta / temp)) {
+          if (td === d) { sol[d] = fin; cs[d] = cA; } else { sol[d] = An; sol[td] = Bn; cs[d] = cA; cs[td] = cB; }
+          tot += delta;
+        }
+      } else if (mv < 0.9) { // swap
+        const p = pick(sol), q = pick(sol); if (!p || !q) break;
+        const ka = sol[p[0]][p[1]][p[2]], kb = sol[q[0]][q[1]][q[2]];
+        if (ka === kb) continue;
+        if (p[0] !== q[0] && (fixed[ka] >= 0 || fixed[kb] >= 0)) continue;
+        const A = sol[p[0]].map(x => x.slice()); const B = p[0] === q[0] ? A : sol[q[0]].map(x => x.slice());
+        A[p[1]][p[2]] = kb; B[q[1]][q[2]] = ka;
+        if (p[0] === q[0]) { const c = cost(A), delta = c - cs[p[0]]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[p[0]] = A; cs[p[0]] = c; tot += delta; } }
+        else { const c1 = cost(A), c2 = cost(B), delta = c1 + c2 - cs[p[0]] - cs[q[0]]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[p[0]] = A; sol[q[0]] = B; cs[p[0]] = c1; cs[q[0]] = c2; tot += delta; } }
+      } else { // order a driver's runs by average delivery time
+        const d = rnd(nd); if (sol[d].length < 2) continue;
+        const A = sol[d].map(x => x.slice()).sort((x, y) => x.reduce((a, k) => a + T[k], 0) / x.length - y.reduce((a, k) => a + T[k], 0) / y.length);
+        const c = cost(A), delta = c - cs[d]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[d] = A; cs[d] = c; tot += delta; }
+      }
+      if (tot < bestCost - 1e-9) { bestCost = tot; best = clone(sol); }
+    }
+  }
+
+  // finalize: slide each run as late as its windows (and the next run) allow, so arrivals sit near the requested time
+  const result = new Array(n);
+  best.forEach((runs, d) => {
+    const info = sched(runs);
+    for (let i = info.length - 1; i >= 0; i--) {
+      const r = info[i]; let slack = Infinity;
+      r.run.forEach((k, j) => { slack = Math.min(slack, we[k] - (r.dep + r.off[j])); });
+      const ds = r.run.map((k, j) => T[k] - (r.dep + r.off[j])).sort((a, b) => a - b), med = ds[Math.floor(ds.length / 2)];
+      const gap = i < info.length - 1 ? info[i + 1].dep - cfg.load - (r.dep + r.cum) : Infinity;
+      r.dep += Math.max(0, Math.min(med, slack, gap));
+    }
+    info.forEach((r, ri) => r.run.forEach((k, j) => { result[k] = { d: d + 1, run: ri + 1, seq: j + 1, dep: to24(r.dep), eta: to24(r.dep + r.off[j]) }; }));
+  });
+  return result;
+}
+
+/* ---------------------------------------------------------------- session / home */
+function saveSession() { localStorage.setItem("dmc_session", JSON.stringify({ role: S.role, driver: S.driver, pass: S.pass })); }
+function logout() {
+  clearInterval(S.poll); S.role = null; S.pass = ""; S.driver = null; localStorage.removeItem("dmc_session");
+  killMap(); closeModal();
+  ["admin", "driver"].forEach(x => $(x).classList.add("hidden")); $("home").classList.remove("hidden");
+  $("adminForm").classList.add("hidden"); $("driverForm").classList.add("hidden");
+  $("adminPass").value = ""; $("driverPass").value = "";
+}
+async function loadInfo() {
+  try {
+    const r = await api("info", { role: "public" }); S.info = r;
+    $("driverSel").innerHTML = r.drivers.map(d => `<option value="${d.n}">${esc(d.name)}</option>`).join("");
+    $("homeMsg").textContent = "";
+  } catch (e) { $("homeMsg").textContent = "Could not reach the server: " + e.message; }
+}
+$("btnAdmin").onclick = () => { $("driverForm").classList.add("hidden"); $("adminForm").classList.toggle("hidden"); $("adminPass").focus(); };
+$("btnDriver").onclick = () => { $("adminForm").classList.add("hidden"); $("driverForm").classList.toggle("hidden"); $("driverPass").focus(); };
+$("adminForm").onsubmit = async e => {
+  e.preventDefault(); $("homeMsg").textContent = "";
+  S.role = "admin"; S.driver = null; S.pass = $("adminPass").value.trim();
+  try { applyAdmin(await api("login")); saveSession(); showAdmin(); }
+  catch (er) { S.role = null; $("homeMsg").textContent = er.message; }
+};
+$("driverForm").onsubmit = async e => {
+  e.preventDefault(); $("homeMsg").textContent = "";
+  S.role = "driver"; S.driver = +$("driverSel").value; S.pass = $("driverPass").value.trim();
+  try { applyDriver(await api("login")); saveSession(); showDriver(); }
+  catch (er) { S.role = null; $("homeMsg").textContent = er.message; }
+};
+$("btnOut").onclick = $("drvOut").onclick = logout;
+
+/* ---------------------------------------------------------------- ADMIN */
+function applyAdmin(r) {
+  S.settings = r.settings; S.days = r.days; S.day = r.day; S.stops = r.stops; S.passcodes = r.passcodes;
+}
+function showAdmin() {
+  $("home").classList.add("hidden"); $("driver").classList.add("hidden"); $("admin").classList.remove("hidden");
+  renderAdmin();
+  clearInterval(S.poll);
+  S.poll = setInterval(() => { if (S.role === "admin" && !modalOpen() && !busyCount && S.tab !== "settings" && !document.hidden) refreshAdmin(true); }, 30000);
+}
+async function refreshAdmin(quiet) {
+  await guard(async () => {
+    const before = JSON.stringify(S.stops);
+    applyAdmin(await api("load", { day: S.day }));
+    if (!quiet || before !== JSON.stringify(S.stops)) renderAdmin();
+    if (!quiet) toast("Refreshed");
+  });
+}
+$("btnRefresh").onclick = () => refreshAdmin(false);
+$("daySel").onchange = () => guard(async () => { applyAdmin(await api("load", { day: $("daySel").value })); renderAdmin(); });
+$("btnMakeActive").onclick = () => guard(async () => { applyAdmin(await api("setActive", { day: S.day })); renderAdmin(); toast("Drivers now see " + S.day); });
+$("adminTabs").onclick = e => { const t = e.target.dataset && e.target.dataset.tab; if (t) { S.tab = t; renderAdmin(); } };
+
+function renderAdmin() {
+  const act = S.settings.activeDay;
+  $("daySel").innerHTML = S.days.length ? S.days.map(d => `<option ${d === S.day ? "selected" : ""}>${esc(d)}</option>`).join("") : "<option>(no days yet)</option>";
+  $("dayBadge").innerHTML = S.day && S.day === act ? '<span class="badge act">ACTIVE DAY</span>' : "";
+  $("btnMakeActive").classList.toggle("hidden", !S.day || S.day === act);
+  [...$("adminTabs").children].forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
+  renderAdminBody();
+}
+function renderAdminBody() {
+  killMap();
+  ({ stops: renderStops, schedule: renderSchedule, map: renderAdminMap, settings: renderSettings }[S.tab])();
+}
+const dName = n => (S.settings.driverNames[n - 1] || "Driver " + n);
+const dColor = n => COLORS[(n - 1) % COLORS.length];
+const lateOf = s => { const e = toMin(s.eta), t = toMin(s.time); return (isNaN(e) || isNaN(t)) ? 0 : Math.round(e - t); };
+
+/* ---- stops tab ---- */
+function filteredStops() {
+  const f = S.f, q = f.q.toLowerCase();
+  let list = S.stops.filter(s => {
+    if (f.type !== "all" && (f.type === "pickup") !== !isDel(s)) return false;
+    if (f.driver === "none" && s.driver) return false;
+    if (f.driver !== "all" && f.driver !== "none" && String(s.driver) !== f.driver) return false;
+    if (q && !(s.customer + " " + s.address + " " + s.invoice + " " + townOf(s) + " " + s.phone).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const cmpT = (a, b) => ((toMin(a.time) || 0) - (toMin(b.time) || 0)) || String(a.invoice).localeCompare(String(b.invoice), undefined, { numeric: true });
+  if (f.sort === "time") list.sort(cmpT);
+  else if (f.sort === "town") list.sort((a, b) => townOf(a).localeCompare(townOf(b)) || cmpT(a, b));
+  else if (f.sort === "driver") list.sort((a, b) => (+a.driver || 99) - (+b.driver || 99) || (+a.run || 99) - (+b.run || 99) || (+a.seq || 99) - (+b.seq || 99) || cmpT(a, b));
+  else if (f.sort === "customer") list.sort((a, b) => a.customer.localeCompare(b.customer));
+  return list;
+}
+function renderStops() {
+  const dels = S.stops.filter(isDel), pk = S.stops.length - dels.length;
+  const unassigned = dels.filter(s => !s.driver).length, noLoc = dels.filter(s => !hasXY(s)).length;
+  const needRoute = dels.filter(s => s.driver && !s.run).length;
+  const f = S.f, nd = S.settings.driverNames.length;
+  const list = filteredStops();
+  let rows = "", lastTown = null;
+  list.forEach(s => {
+    if (f.sort === "town" && townOf(s) !== lastTown) { lastTown = townOf(s); rows += `<tr class="grp"><td colspan="11">${esc(lastTown || "(no town)")}</td></tr>`; }
+    const del = isDel(s), late = del && s.eta && lateOf(s) > S.settings.lateMin;
+    const cls = [(del && !hasXY(s)) ? "warn" : "", late ? "late" : "", s.status === "delivered" ? "done" : ""].join(" ");
+    const drvSel = del ? `<select data-act="drv" data-id="${s.id}" style="max-width:110px"><option value="">—</option>${S.settings.driverNames.map((n, i) => `<option value="${i + 1}" ${String(s.driver) === String(i + 1) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${s.driver ? ` <button data-act="lock" data-id="${s.id}" title="Locked stops stay with this driver when auto-assigning" style="padding:2px 6px">${s.locked ? "🔒" : "🔓"}</button>` : ""}` : "<small>pickup</small>";
+    const pay = (s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}">${esc(s.prepaid)}</span> ` : "") + (s.tip ? `<span class="badge tip">tip ${esc(s.tip)}</span>` : "");
+    rows += `<tr class="${cls}"><td><b>${fmt12(s.time)}</b></td><td>${esc(s.invoice)}</td>
+      <td>${esc(s.customer)}<br><small>${esc(s.phone)}</small></td>
+      <td class="addr">${esc(s.address)}${del && !hasXY(s) ? '<br><small style="color:var(--bad)">not located</small>' : ""}<br><small>${esc(townOf(s))}</small></td>
+      <td>${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""}${del ? `<br><small>${esc(s.svc || "")} min</small>` : ""}</td>
+      <td>${pay}</td><td>${drvSel}</td>
+      <td>${s.run ? `Run ${esc(s.run)} · #${esc(s.seq)}` : ""}</td>
+      <td class="eta">${s.eta ? fmt12(s.eta) : ""}${late ? `<br><small>+${lateOf(s)} min</small>` : ""}</td>
+      <td>${s.status ? `<span class="badge ${s.status === "out" ? "out" : "del"}">${s.status === "out" ? "Out" : "Delivered"}</span>` : ""}</td>
+      <td><button data-act="edit" data-id="${s.id}">Edit</button></td></tr>`;
+  });
+  $("adminBody").innerHTML = `
+    <div class="bar noprint">
+      <button class="pri" data-act="import">Import CSV</button>
+      <button data-act="add" ${S.day ? "" : "disabled"}>+ Add stop</button>
+      <button data-act="geo" ${noLoc ? "" : "disabled"}>Locate addresses (${noLoc})</button>
+      <button class="pri" data-act="assign" ${dels.length ? "" : "disabled"}>Auto-assign drivers</button>
+      <button data-act="clear" ${dels.some(s => s.driver) ? "" : "disabled"}>Clear assignments</button>
+    </div>
+    ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one.</div>'}
+    <div class="sum"><span><b>${dels.length}</b> deliveries</span><span><b>${pk}</b> pickups</span><span><b>${unassigned}</b> unassigned</span><span><b>${noLoc}</b> not located</span><span><b>${dels.filter(s => s.status === "delivered").length}</b> delivered</span></div>
+    ${needRoute ? `<div class="notice">${needRoute} stop(s) were assigned by hand and have no run/ETA yet. Click <b>Auto-assign drivers</b> and choose "keep each stop on its current driver" to build the routes.</div>` : ""}
+    <div class="bar noprint">
+      <label style="margin:0">Sort</label>
+      <select id="fSort"><option value="time">Time</option><option value="town">Town</option><option value="driver">Driver / run</option><option value="customer">Customer</option></select>
+      <select id="fType"><option value="all">All stops</option><option value="delivery">Deliveries</option><option value="pickup">Pickups</option></select>
+      <select id="fDrv"><option value="all">All drivers</option><option value="none">Unassigned</option>${S.settings.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select>
+      <input id="fQ" placeholder="Search…" value="${esc(f.q)}">
+      <span style="color:var(--mut)">${list.length} shown</span>
+    </div>
+    <div class="tblwrap"><table><thead><tr><th>Time</th><th>Invoice</th><th>Customer</th><th>Address</th><th>Food</th><th>Pay / tip</th><th>Driver</th><th>Run</th><th>ETA</th><th>Status</th><th></th></tr></thead><tbody id="tbody">${rows || '<tr><td colspan="11" style="text-align:center;color:var(--mut);padding:20px">No stops</td></tr>'}</tbody></table></div>`;
+  $("fSort").value = f.sort; $("fType").value = f.type; $("fDrv").value = f.driver;
+  $("fSort").onchange = e => { f.sort = e.target.value; renderStops(); };
+  $("fType").onchange = e => { f.type = e.target.value; renderStops(); };
+  $("fDrv").onchange = e => { f.driver = e.target.value; renderStops(); };
+  $("fQ").oninput = e => { f.q = e.target.value; clearTimeout(S.qt); S.qt = setTimeout(() => { renderStops(); const q = $("fQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
+  $("adminBody").onclick = adminClick; $("adminBody").onchange = adminChange;
+}
+function adminChange(e) {
+  const t = e.target; if (t.dataset.act !== "drv") return;
+  const v = t.value;
+  patchStops([{ id: t.dataset.id, patch: { driver: v, locked: v ? "1" : "", run: "", seq: "", eta: "", depart: "" } }]);
+}
+function adminClick(e) {
+  const b = e.target.closest("button"); if (!b || !b.dataset.act) return;
+  const id = b.dataset.id, a = b.dataset.act;
+  if (a === "import") openImport();
+  else if (a === "add") openStopModal(null);
+  else if (a === "edit") openStopModal(S.stops.find(s => s.id === id));
+  else if (a === "geo") guard(() => geocodeStops(S.stops.filter(s => isDel(s) && !hasXY(s) && s.address)));
+  else if (a === "assign") openAssign();
+  else if (a === "clear") { if (confirm("Clear all driver assignments for this day?")) patchStops(S.stops.filter(isDel).map(s => ({ id: s.id, patch: { driver: "", run: "", seq: "", eta: "", depart: "", locked: "" } }))); }
+  else if (a === "lock") { const s = S.stops.find(x => x.id === id); patchStops([{ id, patch: { locked: s.locked ? "" : "1" } }]); }
+}
+function patchStops(patches) {
+  return guard(async () => {
+    const r = await api("update", { day: S.day, patches });
+    S.stops = r.stops; renderAdminBody();
+  });
+}
+
+/* ---- auto assign ---- */
+function openAssign() {
+  const anyLocked = S.stops.some(s => s.locked && s.driver), anyDrv = S.stops.some(s => isDel(s) && s.driver);
+  const m = openModal(`<h3>Auto-assign drivers</h3>
+    <p>Splits the deliveries among <b>${S.settings.driverNames.length}</b> drivers, up to <b>${S.settings.capacity}</b> orders per run, using real drive times (OSRM × ${S.settings.traffic} traffic factor), a ${S.settings.earlyMin} min early / ${S.settings.lateMin} min late window, and ${S.settings.loadMin} min to reload between runs.</p>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="aLocked" ${anyLocked ? "checked" : ""} style="width:auto"> Keep stops I assigned by hand (🔒) on their driver</label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="aKeep" style="width:auto" ${anyDrv ? "" : "disabled"}> Only rebuild runs/order - keep <b>every</b> stop on its current driver</label>
+    <div class="foot"><button id="aCancel">Cancel</button><button class="pri" id="aGo">Run</button></div>`);
+  $("aCancel").onclick = closeModal;
+  $("aGo").onclick = () => { const o = { locked: $("aLocked").checked, keep: $("aKeep").checked }; closeModal(); guard(() => runAssign(o)); };
+}
+async function runAssign(o) {
+  const st = S.settings, nd = st.driverNames.length;
+  const cand = S.stops.filter(s => isDel(s) && hasXY(s) && !isNaN(toMin(s.time)));
+  const skipped = S.stops.filter(s => isDel(s) && !cand.includes(s));
+  if (!cand.length) throw new Error("No deliveries with a location and time.");
+  busyStart("Getting drive times…");
+  try {
+    const pts = [[+st.depotLat, +st.depotLng]].concat(cand.map(s => [parseFloat(s.lat), parseFloat(s.lng)]));
+    const { D, approx } = await osrmMatrix(pts, +st.traffic);
+    busyText("Optimizing routes…"); await sleep(40);
+    const cfg = { nDrivers: nd, capacity: +st.capacity, early: +st.earlyMin, late: +st.lateMin, load: +st.loadMin, dayStart: st.dayStart };
+    const inp = cand.map(s => ({
+      time: s.time, svc: +s.svc || (/hot/i.test(s.food) ? +st.hotSvc : +st.defaultSvc),
+      fixed: (s.driver && +s.driver <= nd && (o.keep || (o.locked && s.locked))) ? +s.driver - 1 : -1
+    }));
+    const res = solve(inp, D, cfg);
+    const patches = cand.map((s, i) => ({ id: s.id, patch: { driver: res[i].d, run: res[i].run, seq: res[i].seq, depart: res[i].dep, eta: res[i].eta, svc: inp[i].svc, status: s.status && s.driver != res[i].d ? "" : undefined } }));
+    patches.forEach(p => { if (p.patch.status === undefined) delete p.patch.status; });
+    skipped.forEach(s => patches.push({ id: s.id, patch: { driver: "", run: "", seq: "", eta: "", depart: "" } }));
+    const r = await api("update", { day: S.day, patches }); S.stops = r.stops;
+    const late = S.stops.filter(s => isDel(s) && s.eta && lateOf(s) > st.lateMin).length;
+    S.f.sort = "driver"; S.tab = "schedule"; renderAdmin();
+    toast("Assigned " + cand.length + " stops" + (late ? ` - ${late} will arrive later than the ${st.lateMin}-min window` : "") + (skipped.length ? `; ${skipped.length} skipped (no location/time)` : "") + (approx ? "; drive times were estimated (OSRM unavailable)" : "") + ".", 8000);
+  } finally { busyEnd(); }
+}
+
+/* ---- schedule tab ---- */
+function renderSchedule() {
+  const dels = S.stops.filter(isDel), nd = S.settings.driverNames.length;
+  let html = '<div class="bar noprint"><button onclick="window.print()">Print</button></div><div class="cols">';
+  for (let n = 1; n <= nd; n++) {
+    const mine = dels.filter(s => String(s.driver) === String(n)).sort((a, b) => (+a.run || 99) - (+b.run || 99) || (+a.seq || 99) - (+b.seq || 99));
+    const runs = {}; mine.forEach(s => (runs[s.run || "?"] = runs[s.run || "?"] || []).push(s));
+    html += `<div class="card"><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}</small></h3>`;
+    if (!mine.length) html += '<small style="color:var(--mut)">No stops</small>';
+    Object.keys(runs).forEach(r => {
+      const first = runs[r][0];
+      html += `<div class="run"><div class="rh">Run ${esc(r)}${first.depart ? " · leave DMC " + fmt12(first.depart) : ""}</div>`;
+      runs[r].forEach(s => {
+        const late = s.eta && lateOf(s) > S.settings.lateMin;
+        html += `<div class="stop"><span class="n">${esc(s.seq || "·")}</span><div><b>${fmt12(s.time)}</b> ${s.eta ? `<small ${late ? 'style="color:var(--bad);font-weight:600"' : ""}>ETA ${fmt12(s.eta)}${late ? " (+" + lateOf(s) + ")" : ""}</small>` : ""} ${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""}<br>${esc(s.customer)} <small>— ${esc(s.address)}</small></div></div>`;
+      });
+      html += "</div>";
+    });
+    html += "</div>";
+  }
+  const un = dels.filter(s => !s.driver);
+  if (un.length) html += `<div class="card"><h3>Unassigned (${un.length})</h3>${un.map(s => `<div class="stop"><span class="n">·</span><div><b>${fmt12(s.time)}</b> ${esc(s.customer)}<br><small>${esc(s.address)}</small></div></div>`).join("")}</div>`;
+  $("adminBody").innerHTML = html + "</div>";
+}
+
+/* ---- map ---- */
+let map = null, mapLayer = null, mapToken = 0;
+function killMap() { mapToken++; if (map) { map.remove(); map = null; } }
+function mountMap(id) {
+  map = L.map(id).setView([40.65, -73.6], 11);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  mapLayer = L.layerGroup().addTo(map);
+}
+const pin = (label, color) => L.divIcon({ className: "", html: `<div class="pin" style="background:${color}">${esc(label)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+function depotMarker(dp) {
+  return L.marker([+dp.lat, +dp.lng], { icon: L.divIcon({ className: "", html: '<div class="pin" style="background:#111;font-size:11px">DMC</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).bindPopup("<b>" + esc(dp.name) + "</b><br>" + esc(dp.address));
+}
+function stopPopup(s) {
+  return `<b>${esc(s.customer)}</b> #${esc(s.invoice)}<br>${fmt12(s.time)}${s.eta ? " (ETA " + fmt12(s.eta) + ")" : ""}<br>${esc(s.address)}<br>${s.driver ? esc(dName(s.driver)) + " · Run " + esc(s.run) + " #" + esc(s.seq) : "Unassigned"}${s.food ? "<br>" + esc(s.food) : ""}`;
+}
+async function drawRoutes(groups, depot, token) {
+  for (const g of groups) {
+    if (token !== mapToken) return;
+    const pts = [[+depot.lat, +depot.lng]].concat(g.stops.map(s => [parseFloat(s.lat), parseFloat(s.lng)]), [[+depot.lat, +depot.lng]]);
+    const line = await osrmRoute(pts);
+    if (token !== mapToken) return;
+    L.polyline(line, { color: g.color, weight: 4, opacity: .75 }).addTo(mapLayer);
+  }
+}
+function renderAdminMap() {
+  const st = S.settings;
+  $("adminBody").innerHTML = `<div class="bar">
+    <select id="mDrv"><option value="all">All stops</option><option value="none">Unassigned only</option>${st.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select>
+    <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:14px;color:var(--ink)"><input type="checkbox" id="mRoutes" style="width:auto" ${S.mapRoutes ? "checked" : ""}> Show routes</label>
+    <span class="legend">${st.driverNames.map((n, i) => `<span><span class="dot" style="background:${dColor(i + 1)}"></span>${esc(n)}</span>`).join("")}<span><span class="dot" style="background:#6b7280"></span>Unassigned</span></span></div><div id="map"></div>`;
+  $("mDrv").value = S.mapDriver;
+  $("mDrv").onchange = e => { S.mapDriver = e.target.value; renderAdminBody(); };
+  $("mRoutes").onchange = e => { S.mapRoutes = e.target.checked; renderAdminBody(); };
+  mountMap("map");
+  const dp = { name: st.depotName, address: st.depotAddress, lat: st.depotLat, lng: st.depotLng };
+  const bounds = [[+dp.lat, +dp.lng]]; depotMarker(dp).addTo(mapLayer);
+  const list = S.stops.filter(s => isDel(s) && hasXY(s) && (S.mapDriver === "all" || (S.mapDriver === "none" ? !s.driver : String(s.driver) === S.mapDriver)));
+  list.forEach(s => {
+    const ll = [parseFloat(s.lat), parseFloat(s.lng)]; bounds.push(ll);
+    L.marker(ll, { icon: pin(s.seq || "·", s.driver ? dColor(s.driver) : "#6b7280") }).bindPopup(stopPopup(s)).addTo(mapLayer);
+  });
+  map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+  if (S.mapRoutes) {
+    const groups = {}; list.filter(s => s.driver && s.run).forEach(s => { const k = s.driver + "-" + s.run; (groups[k] = groups[k] || { color: dColor(s.driver), stops: [] }).stops.push(s); });
+    Object.values(groups).forEach(g => g.stops.sort((a, b) => a.seq - b.seq));
+    drawRoutes(Object.values(groups), dp, mapToken);
+  }
+  const miss = S.stops.filter(s => isDel(s) && !hasXY(s)).length;
+  if (miss) toast(miss + " stop(s) have no location and are not on the map.");
+}
+
+/* ---- stop modal ---- */
+function openStopModal(s) {
+  const isNew = !s; s = s || { type: "Delivery", time: "", invoice: "", customer: "", phone: "", address: "", town: "", food: "", prepaid: "", tip: "", svc: "", notes: "", driver: "", status: "", lat: "", lng: "", locked: "" };
+  const st = S.settings;
+  const m = openModal(`<h3>${isNew ? "Add stop" : "Edit stop"}</h3>
+    <div class="row"><div><label>Type</label><select id="eType"><option>Delivery</option><option>Pickup</option></select></div>
+      <div><label>Time</label><input type="time" id="eTime" value="${esc(s.time)}"></div>
+      <div><label>Invoice #</label><input id="eInv" value="${esc(s.invoice)}"></div></div>
+    <div class="row"><div><label>Customer</label><input id="eCust" value="${esc(s.customer)}"></div><div><label>Phone</label><input id="ePhone" value="${esc(s.phone)}"></div></div>
+    <label>Address</label><div style="display:flex;gap:8px"><input id="eAddr" value="${esc(s.address)}"><button id="eLoc" type="button">Locate</button></div>
+    <div class="row"><div><label>Town</label><input id="eTown" value="${esc(s.town)}"></div><div><label>Lat</label><input id="eLat" value="${esc(s.lat)}"></div><div><label>Lng</label><input id="eLng" value="${esc(s.lng)}"></div></div>
+    <div class="row"><div><label>Food</label><select id="eFood"><option value=""></option><option>Hot</option><option>Cold</option></select></div>
+      <div><label>Prepaid / collect</label><input id="ePaid" list="paidList" value="${esc(s.prepaid)}"><datalist id="paidList"><option>Paid</option><option>Collect</option></datalist></div>
+      <div><label>Advance tip</label><input id="eTip" value="${esc(s.tip)}"></div>
+      <div><label>Minutes at stop</label><input id="eSvc" type="number" min="0" placeholder="${st.defaultSvc}" value="${esc(s.svc)}"></div></div>
+    <div class="row"><div><label>Driver</label><select id="eDrv"><option value="">Unassigned</option>${st.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select></div>
+      <div><label>Status</label><select id="eStatus"><option value="">Pending</option><option value="out">Out</option><option value="delivered">Delivered</option></select></div></div>
+    <label>Notes</label><textarea id="eNotes" rows="2">${esc(s.notes)}</textarea>
+    <div class="foot">${isNew ? "" : '<button class="danger" id="eDel" style="margin-right:auto">Delete</button>'}<button id="eCancel">Cancel</button><button class="pri" id="eSave">Save</button></div>`);
+  $("eType").value = s.type || "Delivery"; $("eFood").value = s.food || ""; $("eDrv").value = s.driver || ""; $("eStatus").value = s.status || "";
+  $("eCancel").onclick = closeModal;
+  $("eLoc").onclick = () => guard(async () => {
+    const a = $("eAddr").value.trim(); if (!a) return;
+    busyStart("Locating…"); try { const g = await geocode(a); if (!g) throw new Error("Address not found. Try adding the town and ZIP, or enter lat/lng by hand."); $("eLat").value = g.lat; $("eLng").value = g.lng; if (!$("eTown").value) $("eTown").value = g.town; } finally { busyEnd(); }
+  });
+  if (!isNew) $("eDel").onclick = () => { if (confirm("Delete this stop?")) { closeModal(); guard(async () => { const r = await api("delete", { day: S.day, ids: [s.id] }); S.stops = r.stops; renderAdminBody(); }); } };
+  $("eSave").onclick = () => guard(async () => {
+    const addr = $("eAddr").value.trim(); let lat = $("eLat").value.trim(), lng = $("eLng").value.trim();
+    if (!isNew && addr !== s.address && lat === String(s.lat) && lng === String(s.lng)) { lat = ""; lng = ""; }
+    const type = $("eType").value, food = $("eFood").value, drv = $("eDrv").value;
+    const patch = {
+      type, time: $("eTime").value, invoice: $("eInv").value, customer: $("eCust").value, phone: $("ePhone").value, address: addr, town: $("eTown").value, lat, lng,
+      food, prepaid: $("ePaid").value, tip: $("eTip").value, svc: $("eSvc").value || String(/hot/i.test(food) ? st.hotSvc : st.defaultSvc), driver: type === "Pickup" ? "" : drv, status: $("eStatus").value, notes: $("eNotes").value
+    };
+    if (!isNew && String(drv) !== String(s.driver || "")) { patch.locked = drv ? "1" : ""; patch.run = ""; patch.seq = ""; patch.eta = ""; patch.depart = ""; }
+    if (isNew && !S.day) throw new Error("Import a CSV (or create a day) first.");
+    closeModal();
+    const r = isNew ? await api("add", { day: S.day, stop: patch }) : await api("update", { day: S.day, patches: [{ id: s.id, patch }] });
+    S.stops = r.stops; renderAdminBody();
+    if (patch.type === "Delivery" && !patch.lat && patch.address) toast("Tip: click 'Locate addresses' to place this stop on the map.");
+  });
+}
+
+/* ---- import ---- */
+const IMPORT_FIELDS = [
+  ["invoice", "Invoice #", /invoice|inv\b|inv#|order|ref|ticket|#/i], ["time", "Time", /time/i], ["type", "Delivery / Pickup", /deliver|pick|type|method/i],
+  ["address", "Address", /address|addr|street|location/i], ["city", "City (optional)", /city|town/i], ["state", "State (optional)", /^state|\bst\b/i], ["zip", "ZIP (optional)", /zip|postal/i],
+  ["phone", "Phone", /phone|tel|mobile|cell/i], ["tip", "Advance tip", /tip|gratuity/i], ["prepaid", "Prepaid / balance", /paid|payment|balance|due/i],
+  ["food", "Hot / Cold", /hot|cold|food|temp/i], ["notes", "Notes", /note|instruction|comment|special/i], ["customer", "Customer name", /customer|name|client/i]
+];
+function guessMapping(headers) {
+  const used = {}, map = {};
+  IMPORT_FIELDS.forEach(([key, , re]) => {
+    const i = headers.findIndex((h, idx) => !used[idx] && re.test(h));
+    if (i >= 0) { used[i] = true; map[key] = i; } else map[key] = -1;
+  });
+  return map;
+}
+function normPaid(v) {
+  v = String(v || "").trim(); if (!v) return "";
+  if (/^(y|yes|true|1|paid|prepaid|pre-paid|pre paid)\b/i.test(v)) return "Paid";
+  if (/^(n|no|false|0|unpaid|collect|due|cod)\b/i.test(v)) return "Collect";
+  const num = parseFloat(v.replace(/[$,]/g, "")); if (!isNaN(num)) return num > 0 ? "Collect $" + num.toFixed(2) : "Paid";
+  return v;
+}
+function normTip(v) { v = String(v || "").trim(); if (!v) return ""; const n = parseFloat(v.replace(/[$,]/g, "")); if (!isNaN(n)) return n > 0 ? "$" + n.toFixed(2) : ""; return /^(no|none|n\/a|-)$/i.test(v) ? "" : v; }
+function normFood(v) { v = String(v || "").trim(); if (/hot/i.test(v) && !/cold/i.test(v)) return "Hot"; if (/cold/i.test(v) && !/hot/i.test(v)) return "Cold"; return v; }
+function buildStops(rows, map) {
+  const get = (r, k) => map[k] >= 0 ? String(r[map[k]] == null ? "" : r[map[k]]).trim() : "";
+  const st = S.settings;
+  return rows.map(r => {
+    let addr = get(r, "address"); const city = get(r, "city"), state = get(r, "state"), zip = get(r, "zip");
+    if (city && !addr.toLowerCase().includes(city.toLowerCase())) addr += ", " + city;
+    if (state && !/\b[A-Z]{2}\b/.test(addr.replace(/^.*?,/, "")) ) addr += ", " + state;
+    if (zip && !addr.includes(zip)) addr += " " + zip;
+    const food = normFood(get(r, "food"));
+    return {
+      invoice: get(r, "invoice"), type: /pick/i.test(get(r, "type")) ? "Pickup" : "Delivery", time: parseTime(get(r, "time")), address: addr,
+      town: city, customer: get(r, "customer"), phone: get(r, "phone"), food, prepaid: normPaid(get(r, "prepaid")), tip: normTip(get(r, "tip")),
+      svc: String(/hot/i.test(food) ? st.hotSvc : st.defaultSvc), notes: get(r, "notes")
+    };
+  }).filter(s => s.address || s.invoice || s.customer);
+}
+function openImport() {
+  const d = new Date(), today = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+  openModal(`<h3>Import deliveries from CSV</h3>
+    <input type="file" id="iFile" accept=".csv,.tsv,.txt,text/csv">
+    <div id="iBody"></div>`);
+  $("iFile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const rows = parseCSV(await f.text()); if (rows.length < 2) { $("iBody").innerHTML = '<p class="notice">That file has no data rows.</p>'; return; }
+    const headers = rows[0].map(h => String(h).trim()), data = rows.slice(1);
+    let map = guessMapping(headers);
+    const draw = () => {
+      const stops = buildStops(data, map);
+      $("iBody").innerHTML = `
+        <div class="row"><div><label>Name for this day's sheet tab</label><input id="iName" value="${esc($("iName") ? $("iName").value : today)}"></div></div>
+        <p style="margin:10px 0 2px"><b>${stops.length}</b> stops found (${stops.filter(isDel).length} deliveries, ${stops.filter(s => !isDel(s)).length} pickups). Check the column matching:</p>
+        <div class="grid2">${IMPORT_FIELDS.map(([k, label]) => `<div><label>${label}</label><select data-k="${k}"><option value="-1">(none)</option>${headers.map((h, i) => `<option value="${i}" ${map[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
+        <div class="tblwrap" style="margin-top:10px;max-height:220px"><table><thead><tr><th>Time</th><th>Type</th><th>Invoice</th><th>Customer</th><th>Address</th><th>Food</th><th>Pay</th><th>Tip</th></tr></thead><tbody>${stops.slice(0, 8).map(s => `<tr><td>${s.time ? fmt12(s.time) : '<span style="color:var(--bad)">?</span>'}</td><td>${s.type}</td><td>${esc(s.invoice)}</td><td>${esc(s.customer)}</td><td>${esc(s.address)}</td><td>${esc(s.food)}</td><td>${esc(s.prepaid)}</td><td>${esc(s.tip)}</td></tr>`).join("")}</tbody></table></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iGeo" checked style="width:auto"> Locate addresses on the map after importing (about 1 second each)</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iActive" ${S.days.length ? "" : "checked disabled"} style="width:auto"> Make this the active day (what drivers see)</label>
+        <div class="foot"><button id="iCancel">Cancel</button><button class="pri" id="iGo">Import ${stops.length} stops</button></div>`;
+      document.querySelectorAll("#iBody select[data-k]").forEach(sel => sel.onchange = () => { map[sel.dataset.k] = +sel.value; draw(); });
+      $("iCancel").onclick = closeModal;
+      $("iGo").onclick = () => guard(async () => {
+        const name = $("iName").value.trim(); if (!name) throw new Error("Enter a sheet name.");
+        let replace = false;
+        if (S.days.includes(name)) { if (!confirm('A day named "' + name + '" already exists. Replace its stops with this file?')) return; replace = true; }
+        const geo = $("iGeo").checked, makeActive = $("iActive").checked;
+        closeModal();
+        busyStart("Importing…");
+        try { applyAdmin(await api("import", { sheet: name, stops, replace, makeActive })); } finally { busyEnd(); }
+        S.tab = "stops"; renderAdmin(); toast("Imported " + stops.length + " stops into " + S.day);
+        const missing = S.stops.filter(s => isDel(s) && !hasXY(s) && s.address);
+        if (geo && missing.length) await geocodeStops(missing);
+      });
+    };
+    draw();
+  };
+}
+
+/* ---- settings ---- */
+function renderSettings() {
+  const st = S.settings, names = st.driverNames;
+  $("adminBody").innerHTML = `
+    <h3 style="margin-top:0">Drivers</h3>
+    <div id="drvRows">${names.map((n, i) => `<div class="drow"><span class="dot" style="background:${dColor(i + 1)};width:16px;height:16px"></span><input data-nm="${i}" value="${esc(n)}"><input data-pc="${i + 1}" value="${esc(S.passcodes[i + 1] || "")}" placeholder="passcode (blank = can't log in)"></div>`).join("")}</div>
+    <div class="bar"><button id="sAdd" ${names.length >= 8 ? "disabled" : ""}>+ Add driver</button><button id="sRem" ${names.length <= 1 ? "disabled" : ""}>Remove last driver</button></div>
+    <h3>Store (start / return point)</h3>
+    <div class="row"><div style="flex:2"><label>Name</label><input id="sDepotName" value="${esc(st.depotName)}"></div><div style="flex:3"><label>Address</label><input id="sDepotAddr" value="${esc(st.depotAddress)}"></div></div>
+    <div class="row"><div><label>Lat</label><input id="sLat" value="${esc(st.depotLat)}"></div><div><label>Lng</label><input id="sLng" value="${esc(st.depotLng)}"></div><div style="align-self:flex-end"><button id="sLocate">Locate address</button></div></div>
+    <h3>Scheduling</h3>
+    <div class="grid2">
+      <div><label>Orders per run (capacity)</label><input id="sCap" type="number" min="1" value="${esc(st.capacity)}"></div>
+      <div><label>Minutes per stop - cold</label><input id="sSvc" type="number" min="0" value="${esc(st.defaultSvc)}"></div>
+      <div><label>Minutes per stop - hot</label><input id="sHot" type="number" min="0" value="${esc(st.hotSvc)}"></div>
+      <div><label>OK to arrive early (min)</label><input id="sEarly" type="number" min="0" value="${esc(st.earlyMin)}"></div>
+      <div><label>OK to arrive late (min)</label><input id="sLate" type="number" min="0" value="${esc(st.lateMin)}"></div>
+      <div><label>Traffic factor (× OSRM time)</label><input id="sTraffic" type="number" step="0.05" min="1" value="${esc(st.traffic)}"></div>
+      <div><label>Reload time at store (min)</label><input id="sLoad" type="number" min="0" value="${esc(st.loadMin)}"></div>
+      <div><label>Earliest departure</label><input id="sStart" type="time" value="${esc(st.dayStart)}"></div>
+    </div>
+    <h3>Admin passcode</h3>
+    <div class="row"><div><label>New admin passcode (leave blank to keep current)</label><input id="sAdminPass" autocomplete="off"></div></div>
+    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
+    <p style="color:var(--mut);font-size:13px">Existing stops keep the "minutes at stop" they were imported with; new settings apply to future imports. Edit a stop to change its own time.</p>`;
+  const readNames = () => [...document.querySelectorAll("[data-nm]")].map(i => i.value);
+  const readPass = () => { const o = {}; document.querySelectorAll("[data-pc]").forEach(i => o[i.dataset.pc] = i.value); return o; };
+  $("sAdd").onclick = () => { const n = readNames(), p = readPass(); n.push("Driver " + (n.length + 1)); st.driverNames = n; Object.keys(p).forEach(k => S.passcodes[k] = p[k]); renderSettings(); };
+  $("sRem").onclick = () => { const n = readNames(), p = readPass(); n.pop(); delete p[n.length + 1]; st.driverNames = n; Object.keys(p).forEach(k => S.passcodes[k] = p[k]); renderSettings(); };
+  $("sLocate").onclick = () => guard(async () => {
+    const g = await geocode($("sDepotAddr").value.trim()); if (!g) throw new Error("Address not found. Include the street number, town and ZIP, or enter lat/lng by hand.");
+    $("sLat").value = g.lat; $("sLng").value = g.lng; toast("Located: " + g.lat + ", " + g.lng);
+  });
+  $("sSave").onclick = () => guard(async () => {
+    const settings = {
+      driverNames: readNames(), depotName: $("sDepotName").value, depotAddress: $("sDepotAddr").value, depotLat: $("sLat").value, depotLng: $("sLng").value,
+      capacity: $("sCap").value, defaultSvc: $("sSvc").value, hotSvc: $("sHot").value, earlyMin: $("sEarly").value, lateMin: $("sLate").value,
+      traffic: $("sTraffic").value, loadMin: $("sLoad").value, dayStart: $("sStart").value
+    };
+    applyAdmin(await api("saveSettings", { day: S.day, settings, passcodes: readPass(), adminPasscode: $("sAdminPass").value.trim() || undefined }));
+    if ($("sAdminPass").value.trim()) { S.pass = $("sAdminPass").value.trim(); saveSession(); }
+    renderAdmin(); toast("Settings saved");
+  });
+  $("sDelDay").onclick = () => { if (confirm('Permanently delete the day "' + S.day + '" and all its stops?')) guard(async () => { applyAdmin(await api("deleteDay", { day: S.day })); renderAdmin(); toast("Day deleted"); }); };
+}
+
+/* ---------------------------------------------------------------- DRIVER */
+function applyDriver(r) { S.stops = r.stops; S.depot = r.depot; S.driverInfo = r.driver; S.day = r.day; }
+function showDriver() {
+  $("home").classList.add("hidden"); $("admin").classList.add("hidden"); $("driver").classList.remove("hidden");
+  renderDriver();
+  clearInterval(S.poll);
+  S.poll = setInterval(() => { if (S.role === "driver" && !document.hidden) refreshDriver(true); }, 20000);
+}
+async function refreshDriver(quiet) {
+  await guard(async () => {
+    const before = JSON.stringify(S.stops);
+    applyDriver(await api("load"));
+    if (!quiet || before !== JSON.stringify(S.stops)) renderDriver();
+    if (!quiet) toast("Refreshed");
+  });
+}
+$("drvRefresh").onclick = () => refreshDriver(false);
+$("drvTabs").onclick = e => { const t = e.target.dataset && e.target.dataset.tab; if (t) { S.drvTab = t; renderDriver(); } };
+const gUrl = a => "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(a);
+const aUrl = a => "https://maps.apple.com/?dirflg=d&daddr=" + encodeURIComponent(a);
+function renderDriver() {
+  killMap();
+  $("drvName").textContent = S.driverInfo ? S.driverInfo.name : "Driver";
+  $("drvDay").textContent = S.day || "no active day";
+  [...$("drvTabs").children].forEach(b => b.classList.toggle("on", b.dataset.tab === S.drvTab));
+  if (S.drvTab === "map") return renderDriverMap();
+  if (!S.day) { $("drvBody").innerHTML = '<div class="dcard">No active delivery day yet. Check with the office.</div>'; return; }
+  if (!S.stops.length) { $("drvBody").innerHTML = '<div class="dcard">No deliveries assigned to you yet.</div>'; return; }
+  const runs = {}; S.stops.forEach(s => (runs[s.run || "0"] = runs[s.run || "0"] || []).push(s));
+  let html = "";
+  Object.keys(runs).sort((a, b) => a - b).forEach(r => {
+    const list = runs[r], first = list[0], pending = list.filter(s => !s.status).length;
+    const wp = list.slice(0, -1).map(s => s.address).join("|");
+    const runUrl = "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" + encodeURIComponent(S.depot.address) + "&destination=" + encodeURIComponent(list[list.length - 1].address) + (wp ? "&waypoints=" + encodeURIComponent(wp) : "");
+    html += `<div class="rhead"><h3>${r === "0" ? "Not yet scheduled" : "Run " + esc(r)} <small style="color:var(--mut);font-weight:400">${first.depart ? "· leave DMC " + fmt12(first.depart) : ""}</small></h3>
+      <span style="display:flex;gap:6px">${list.length > 1 && r !== "0" ? `<a class="badge" style="padding:8px 10px;background:#dbeafe;color:#1d4ed8;text-decoration:none" target="_blank" rel="noopener" href="${runUrl}">Whole run in Maps</a>` : ""}${pending && r !== "0" ? `<button class="pri" data-act="runout" data-run="${esc(r)}">Out - left DMC</button>` : ""}</span></div>`;
+    list.forEach(s => {
+      const done = s.status === "delivered";
+      const pay = s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}" style="font-size:14px">${/^paid|^pre/i.test(s.prepaid) ? "PRE-PAID" : "COLLECT: " + esc(s.prepaid.replace(/^collect\s*/i, "") || "payment")}</span>` : "";
+      html += `<div class="dcard ${done ? "done" : ""}"><div class="l1"><span class="num">${esc(s.seq || "·")}</span><span class="tm">${fmt12(s.time)}</span>
+        ${s.eta ? `<small>ETA ${fmt12(s.eta)}</small>` : ""}${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food.toUpperCase())}</span>` : ""}
+        ${s.status ? `<span class="badge ${s.status === "out" ? "out" : "del"}">${s.status === "out" ? "OUT" : "DELIVERED"}</span>` : ""}</div>
+        <div class="addr"><b>${esc(s.customer)}</b> <small>#${esc(s.invoice)}</small><br>${esc(s.address)}</div>
+        <div>${pay} ${s.tip ? `<span class="badge tip" style="font-size:14px">ADVANCE TIP ${esc(s.tip)}</span>` : ""} ${+s.svc > 10 ? `<span class="badge">${esc(s.svc)} min at stop</span>` : ""}</div>
+        ${s.notes ? `<div style="margin-top:6px;color:var(--warn)">${esc(s.notes)}</div>` : ""}
+        <div class="btns"><a class="go" target="_blank" rel="noopener" href="${gUrl(s.address)}">Directions</a><a target="_blank" rel="noopener" href="${aUrl(s.address)}">Apple Maps</a>${s.phone ? `<a href="tel:${esc(s.phone.replace(/[^\d+]/g, ""))}">Call</a>` : ""}
+        ${done ? `<button data-act="undo" data-id="${s.id}">Undo</button>` : `<button class="fin" data-act="deliver" data-id="${s.id}">Delivered</button>`}</div></div>`;
+    });
+  });
+  $("drvBody").innerHTML = html;
+  $("drvBody").onclick = driverClick;
+}
+function driverClick(e) {
+  const b = e.target.closest("button"); if (!b || !b.dataset.act) return;
+  const a = b.dataset.act;
+  guard(async () => {
+    let r;
+    if (a === "runout") r = await api("runOut", { run: b.dataset.run });
+    else if (a === "deliver") r = await api("status", { id: b.dataset.id, status: "delivered" });
+    else if (a === "undo") r = await api("status", { id: b.dataset.id, status: "out" });
+    applyDriver(r); renderDriver();
+  });
+}
+function renderDriverMap() {
+  $("drvBody").innerHTML = '<div id="map" style="height:75vh"></div>'; $("drvBody").onclick = null;
+  mountMap("map");
+  const dp = S.depot, bounds = [[+dp.lat, +dp.lng]]; depotMarker(dp).addTo(mapLayer);
+  const groups = {};
+  S.stops.filter(hasXY).forEach(s => {
+    const ll = [parseFloat(s.lat), parseFloat(s.lng)]; bounds.push(ll);
+    const ri = (+s.run || 1) - 1;
+    L.marker(ll, { icon: pin(s.seq || "·", COLORS[ri % COLORS.length]) }).bindPopup(stopPopup(s) + `<br><a target="_blank" rel="noopener" href="${gUrl(s.address)}">Directions</a>`).addTo(mapLayer);
+    if (s.run) (groups[s.run] = groups[s.run] || { color: COLORS[ri % COLORS.length], stops: [] }).stops.push(s);
+  });
+  map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+  Object.values(groups).forEach(g => g.stops.sort((a, b) => a.seq - b.seq));
+  drawRoutes(Object.values(groups), dp, mapToken);
+}
+
+/* ---------------------------------------------------------------- boot */
+(async function boot() {
+  document.title = "DMC Delivery Scheduler " + APP_VERSION;
+  document.querySelectorAll("[data-ver]").forEach(e => e.textContent = APP_VERSION);
+  if (!SCRIPT_URL) $("demoBanner").classList.remove("hidden"), $("demoBanner").innerHTML = "DEMO MODE &mdash; data lives only in this browser. Passcodes: admin = <b>admin</b>, drivers = <b>1111, 2222, 3333, 4444, 5555</b>. Set SCRIPT_URL in index.html to go live.";
+  await loadInfo();
+  let sess; try { sess = JSON.parse(localStorage.getItem("dmc_session")); } catch (e) { }
+  if (sess && sess.role) {
+    S.role = sess.role; S.driver = sess.driver; S.pass = sess.pass;
+    try {
+      if (S.role === "admin") { applyAdmin(await api("login")); showAdmin(); }
+      else { applyDriver(await api("login")); showDriver(); }
+    } catch (e) { logout(); }
+  }
+})();
+</script>
+</body>
+</html>
