@@ -72,10 +72,10 @@ td.addr small,td small{color:var(--mut)}
 .run{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
 .run .rh{font-weight:600;font-size:13px;color:var(--mut)}
 .stop{display:flex;gap:8px;padding:3px 0;font-size:13.5px}
-.stop .n{flex:none;width:20px;height:20px;border-radius:50%;background:#374151;color:#fff;text-align:center;font-size:12px;line-height:20px}
+.stop .n{flex:none;min-width:26px;height:20px;padding:0 4px;border-radius:10px;background:#374151;color:#fff;text-align:center;font-size:12px;line-height:20px}
 /* map */
 #map{height:65vh;min-height:380px;border-radius:10px;border:1px solid var(--line)}
-.pin{width:28px;height:28px;border-radius:50%;color:#fff;font-weight:700;font-size:13px;text-align:center;line-height:28px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.pin{width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:12px;text-align:center;line-height:26px;letter-spacing:-.3px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .legend span{margin-right:12px;font-size:13px}
 /* settings */
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}
@@ -93,11 +93,11 @@ td.addr small,td small{color:var(--mut)}
 .dcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
 .dcard.done{opacity:.55}
 .dcard .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.dcard .num{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;text-align:center;line-height:30px;font-weight:700;flex:none}
+.dcard .num{min-width:34px;height:34px;padding:0 4px;border-radius:17px;background:var(--brand);color:#fff;text-align:center;line-height:34px;font-weight:700;flex:none}
 .dcard .tm{font-size:18px;font-weight:700}
 .dcard .addr{font-size:17px;margin:6px 0}
 .dcard .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.dcard .btns a,.dcard .btns button{flex:1;min-width:90px;text-align:center;padding:10px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
+.dcard .btns a,.dcard .btns button{font-size:16px;flex:1;min-width:90px;text-align:center;padding:10px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
 .dcard .btns .go{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
 .dcard .btns .fin{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:600}
 .rhead{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0 6px}
@@ -177,8 +177,10 @@ td.addr small,td small{color:var(--mut)}
    CONFIG - paste your Apps Script web app URL here (see SETUP.md).
    Leave blank to run in DEMO MODE (fake backend that lives in this browser).
    ===================================================================== */
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
-const APP_VERSION = "v1.2";   // bump on every change and add a line to CHANGELOG.md
+const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
+const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
+const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
+const APP_VERSION = "v1.3";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -227,6 +229,9 @@ function guessTown(addr) {
   return "";
 }
 const townOf = s => s.town || guessTown(s.address);
+const runLbl = r => (+r > 0 && +r <= 26) ? String.fromCharCode(64 + +r) : "?";            // run 1,2,3 -> A,B,C
+const stopCode = s => (s.run && s.seq) ? runLbl(s.run) + s.seq : "·";                    // "A1" = run A, stop 1
+const clock = t => t ? fmt12(String(t).slice(11, 16)) : "";                              // "2026-12-24 12:03" -> 12:03 PM
 const isDel = s => s.type !== "Pickup";
 const hasXY = s => s.lat !== "" && s.lng !== "" && !isNaN(parseFloat(s.lat)) && !isNaN(parseFloat(s.lng));
 function hav(a, b) {
@@ -539,9 +544,9 @@ function solve(stops, D, cfg) {
 }
 
 /* ---------------------------------------------------------------- session / home */
-function saveSession() { localStorage.setItem("dmc_session", JSON.stringify({ role: S.role, driver: S.driver, pass: S.pass })); }
+function saveSession() { localStorage.setItem(SESSION_KEY,JSON.stringify({ role: S.role, driver: S.driver, pass: S.pass })); }
 function logout() {
-  clearInterval(S.poll); S.role = null; S.pass = ""; S.driver = null; localStorage.removeItem("dmc_session");
+  clearInterval(S.poll); S.role = null; S.pass = ""; S.driver = null; localStorage.removeItem(SESSION_KEY);
   killMap(); closeModal();
   ["admin", "driver"].forEach(x => $(x).classList.add("hidden")); $("home").classList.remove("hidden");
   $("adminForm").classList.add("hidden"); $("driverForm").classList.add("hidden");
@@ -578,7 +583,7 @@ function showAdmin() {
   $("home").classList.add("hidden"); $("driver").classList.add("hidden"); $("admin").classList.remove("hidden");
   renderAdmin();
   clearInterval(S.poll);
-  S.poll = setInterval(() => { if (S.role === "admin" && !modalOpen() && !busyCount && S.tab !== "settings" && !document.hidden) refreshAdmin(true); }, 30000);
+  S.poll = setInterval(() => { if (S.role === "admin" && !modalOpen() && !busyCount && S.tab !== "settings" && !document.hidden) refreshAdmin(true); }, 20000);
 }
 async function refreshAdmin(quiet) {
   await guard(async () => {
@@ -644,7 +649,7 @@ function renderStops() {
       <td class="addr">${esc(s.address)}${del && !hasXY(s) ? '<br><small style="color:var(--bad)">not located</small>' : ""}<br><small>${esc(townOf(s))}</small></td>
       <td>${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""}${del ? `<br><small>${esc(s.svc || "")} min</small>` : ""}</td>
       <td>${pay}</td><td>${drvSel}</td>
-      <td>${s.run ? `Run ${esc(s.run)} · #${esc(s.seq)}` : ""}</td>
+      <td>${s.run ? `Run ${runLbl(s.run)} · #${esc(s.seq)}` : ""}</td>
       <td class="eta">${s.eta ? fmt12(s.eta) : ""}${late ? `<br><small>+${lateOf(s)} min</small>` : ""}</td>
       <td>${s.status ? `<span class="badge ${s.status === "out" ? "out" : "del"}">${s.status === "out" ? "Out" : "Delivered"}</span>` : ""}</td>
       <td><button data-act="edit" data-id="${s.id}">Edit</button></td></tr>`;
@@ -739,18 +744,23 @@ async function runAssign(o) {
 /* ---- schedule tab ---- */
 function renderSchedule() {
   const dels = S.stops.filter(isDel), nd = S.settings.driverNames.length;
-  let html = '<div class="bar noprint"><button onclick="window.print()">Print</button></div><div class="cols">';
+  const nDone = dels.filter(s => s.status === "delivered").length, nOut = dels.filter(s => s.status === "out").length;
+  let html = `<div class="bar noprint"><button onclick="window.print()">Print</button><span class="sum" style="margin:0 0 0 8px"><span><b>${nDone}</b> of ${dels.length} delivered</span><span><b>${nOut}</b> out now</span><span><b>${dels.length - nDone - nOut}</b> waiting</span></span></div><div class="cols">`;
   for (let n = 1; n <= nd; n++) {
     const mine = dels.filter(s => String(s.driver) === String(n)).sort((a, b) => (+a.run || 99) - (+b.run || 99) || (+a.seq || 99) - (+b.seq || 99));
     const runs = {}; mine.forEach(s => (runs[s.run || "?"] = runs[s.run || "?"] || []).push(s));
-    html += `<div class="card"><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}</small></h3>`;
+    const dDone = mine.filter(s => s.status === "delivered").length, dOut = mine.filter(s => s.status === "out").length;
+    html += `<div class="card"><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}${mine.length ? ` · ${dDone} delivered${dOut ? ` · ${dOut} out` : ""}` : ""}</small></h3>`;
     if (!mine.length) html += '<small style="color:var(--mut)">No stops</small>';
     Object.keys(runs).forEach(r => {
-      const first = runs[r][0];
-      html += `<div class="run"><div class="rh">Run ${esc(r)}${first.depart ? " · leave DMC " + fmt12(first.depart) : ""}</div>`;
-      runs[r].forEach(s => {
+      const list = runs[r], first = list[0];
+      const outAt = list.map(s => s.outAt).filter(Boolean).sort()[0];
+      const rs = list.every(s => s.status === "delivered") ? '<span class="badge del">DONE</span>' : list.some(s => s.status === "out" || s.status === "delivered") ? `<span class="badge out">OUT${outAt ? " " + clock(outAt) : ""}</span>` : "";
+      html += `<div class="run"><div class="rh">Run ${runLbl(r)}${first.depart ? " · leave DMC " + fmt12(first.depart) : ""} ${rs}</div>`;
+      list.forEach(s => {
         const late = s.eta && lateOf(s) > S.settings.lateMin;
-        html += `<div class="stop"><span class="n">${esc(s.seq || "·")}</span><div><b>${fmt12(s.time)}</b> ${s.eta ? `<small ${late ? 'style="color:var(--bad);font-weight:600"' : ""}>ETA ${fmt12(s.eta)}${late ? " (+" + lateOf(s) + ")" : ""}</small>` : ""} ${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""}<br>${esc(s.customer)} <small>— ${esc(s.address)}</small></div></div>`;
+        const st = s.status === "delivered" ? `<span class="badge del">DELIVERED ${clock(s.doneAt)}</span>` : s.status === "out" ? '<span class="badge out">OUT</span>' : "";
+        html += `<div class="stop" ${s.status === "delivered" ? 'style="opacity:.6"' : ""}><span class="n">${stopCode(s)}</span><div><b>${fmt12(s.time)}</b> ${s.eta ? `<small ${late ? 'style="color:var(--bad);font-weight:600"' : ""}>ETA ${fmt12(s.eta)}${late ? " (+" + lateOf(s) + ")" : ""}</small>` : ""} ${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""} ${st}<br>${esc(s.customer)} <small>— ${esc(s.address)}</small></div></div>`;
       });
       html += "</div>";
     });
@@ -769,12 +779,12 @@ function mountMap(id) {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
   mapLayer = L.layerGroup().addTo(map);
 }
-const pin = (label, color) => L.divIcon({ className: "", html: `<div class="pin" style="background:${color}">${esc(label)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+const pin = (label, color) => L.divIcon({ className: "", html: `<div class="pin" style="background:${color}">${esc(label)}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
 function depotMarker(dp) {
   return L.marker([+dp.lat, +dp.lng], { icon: L.divIcon({ className: "", html: '<div class="pin" style="background:#111;font-size:11px">DMC</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).bindPopup("<b>" + esc(dp.name) + "</b><br>" + esc(dp.address));
 }
 function stopPopup(s) {
-  return `<b>${esc(s.customer)}</b> #${esc(s.invoice)}<br>${fmt12(s.time)}${s.eta ? " (ETA " + fmt12(s.eta) + ")" : ""}<br>${esc(s.address)}<br>${s.driver ? esc(dName(s.driver)) + " · Run " + esc(s.run) + " #" + esc(s.seq) : "Unassigned"}${s.food ? "<br>" + esc(s.food) : ""}`;
+  return `<b>${esc(s.customer)}</b> #${esc(s.invoice)}<br>${fmt12(s.time)}${s.eta ? " (ETA " + fmt12(s.eta) + ")" : ""}<br>${esc(s.address)}<br>${s.driver ? (S.role === "admin" ? esc(dName(s.driver)) + " · " : "") + "Run " + runLbl(s.run) + " #" + esc(s.seq) : "Unassigned"}${s.food ? "<br>" + esc(s.food) : ""}`;
 }
 async function drawRoutes(groups, depot, token) {
   for (const g of groups) {
@@ -800,7 +810,7 @@ function renderAdminMap() {
   const list = S.stops.filter(s => isDel(s) && hasXY(s) && (S.mapDriver === "all" || (S.mapDriver === "none" ? !s.driver : String(s.driver) === S.mapDriver)));
   list.forEach(s => {
     const ll = [parseFloat(s.lat), parseFloat(s.lng)]; bounds.push(ll);
-    L.marker(ll, { icon: pin(s.seq || "·", s.driver ? dColor(s.driver) : "#6b7280") }).bindPopup(stopPopup(s)).addTo(mapLayer);
+    L.marker(ll, { icon: pin(stopCode(s), s.driver ? dColor(s.driver) : "#6b7280") }).bindPopup(stopPopup(s)).addTo(mapLayer);
   });
   map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
   if (S.mapRoutes) {
@@ -1015,33 +1025,52 @@ function renderDriver() {
   const runs = {}; S.stops.forEach(s => (runs[s.run || "0"] = runs[s.run || "0"] || []).push(s));
   let html = "";
   Object.keys(runs).sort((a, b) => a - b).forEach(r => {
-    const list = runs[r], first = list[0], pending = list.filter(s => !s.status).length;
+    const list = runs[r], first = list[0], pending = list.filter(s => !s.status).length, nOut = list.filter(s => s.status === "out").length;
     const wp = list.slice(0, -1).map(s => s.address).join("|");
     const runUrl = "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" + encodeURIComponent(S.depot.address) + "&destination=" + encodeURIComponent(list[list.length - 1].address) + (wp ? "&waypoints=" + encodeURIComponent(wp) : "");
-    html += `<div class="rhead"><h3>${r === "0" ? "Not yet scheduled" : "Run " + esc(r)} <small style="color:var(--mut);font-weight:400">${first.depart ? "· leave DMC " + fmt12(first.depart) : ""}</small></h3>
-      <span style="display:flex;gap:6px">${list.length > 1 && r !== "0" ? `<a class="badge" style="padding:8px 10px;background:#dbeafe;color:#1d4ed8;text-decoration:none" target="_blank" rel="noopener" href="${runUrl}">Whole run in Maps</a>` : ""}${pending && r !== "0" ? `<button class="pri" data-act="runout" data-run="${esc(r)}">Out - left DMC</button>` : ""}</span></div>`;
+    html += `<div class="rhead"><h3>${r === "0" ? "Not yet scheduled" : "Run " + runLbl(r)} <small style="color:var(--mut);font-weight:400">${first.depart ? "· leave DMC " + fmt12(first.depart) : ""}</small></h3>
+      <span style="display:flex;gap:6px">${list.length > 1 && r !== "0" ? `<a class="badge" style="padding:8px 10px;background:#dbeafe;color:#1d4ed8;text-decoration:none" target="_blank" rel="noopener" href="${runUrl}">Whole run in Maps</a>` : ""}${r === "0" ? "" : pending ? `<button class="pri" data-act="runout" data-run="${esc(r)}">Out - left DMC</button>` : nOut ? `<button data-act="runundo" data-run="${esc(r)}">Undo Out</button>` : ""}</span></div>`;
     list.forEach(s => {
       const done = s.status === "delivered";
       const pay = s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}" style="font-size:14px">${/^paid|^pre/i.test(s.prepaid) ? "PRE-PAID" : "COLLECT: " + esc(s.prepaid.replace(/^collect\s*/i, "") || "payment")}</span>` : "";
-      html += `<div class="dcard ${done ? "done" : ""}"><div class="l1"><span class="num">${esc(s.seq || "·")}</span><span class="tm">${fmt12(s.time)}</span>
+      html += `<div class="dcard ${done ? "done" : ""}"><div class="l1"><span class="num">${stopCode(s)}</span><span class="tm">${fmt12(s.time)}</span>
         ${s.eta ? `<small>ETA ${fmt12(s.eta)}</small>` : ""}${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food.toUpperCase())}</span>` : ""}
         ${s.status ? `<span class="badge ${s.status === "out" ? "out" : "del"}">${s.status === "out" ? "OUT" : "DELIVERED"}</span>` : ""}</div>
         <div class="addr"><b>${esc(s.customer)}</b> <small>#${esc(s.invoice)}</small><br>${esc(s.address)}</div>
         <div>${pay} ${s.tip ? `<span class="badge tip" style="font-size:14px">ADVANCE TIP ${esc(s.tip)}</span>` : ""} ${+s.svc > 10 ? `<span class="badge">${esc(s.svc)} min at stop</span>` : ""}</div>
         ${s.notes ? `<div style="margin-top:6px;color:var(--warn)">${esc(s.notes)}</div>` : ""}
-        <div class="btns"><a class="go" target="_blank" rel="noopener" href="${gUrl(s.address)}">Directions</a><a target="_blank" rel="noopener" href="${aUrl(s.address)}">Apple Maps</a>${s.phone ? `<a href="tel:${esc(s.phone.replace(/[^\d+]/g, ""))}">Call</a>` : ""}
+        <div class="btns"><button class="go" data-act="dir" data-id="${s.id}">Directions</button>${s.phone ? `<a href="tel:${esc(s.phone.replace(/[^\d+]/g, ""))}">Call</a>` : ""}
         ${done ? `<button data-act="undo" data-id="${s.id}">Undo</button>` : `<button class="fin" data-act="deliver" data-id="${s.id}">Delivered</button>`}</div></div>`;
     });
   });
+  const pref = localStorage.getItem("dmc_map");
+  if (pref) html += `<p style="text-align:center"><button data-act="mapreset">Directions open in ${pref === "apple" ? "Apple" : "Google"} Maps - change</button></p>`;
   $("drvBody").innerHTML = html;
   $("drvBody").onclick = driverClick;
+}
+/* One Directions button. Android: hand the address to the phone's default map app. Elsewhere: ask Google/Apple once
+   (with "remember"), because a web page cannot tell which map app an iPhone prefers. */
+function openDirections(addr) {
+  if (/Android/i.test(navigator.userAgent)) { location.href = "geo:0,0?q=" + encodeURIComponent(addr); return; }
+  const pref = localStorage.getItem("dmc_map");
+  if (pref === "google") { window.open(gUrl(addr), "_blank"); return; }
+  if (pref === "apple") { window.open(aUrl(addr), "_blank"); return; }
+  openModal(`<h3>Open directions in…</h3><p style="margin:4px 0 10px">${esc(addr)}</p>
+    <div style="display:flex;gap:10px"><button class="pri" id="dGoogle" style="flex:1;padding:14px">Google Maps</button><button id="dApple" style="flex:1;padding:14px">Apple Maps</button></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);margin-top:12px"><input type="checkbox" id="dRemember" style="width:auto" checked> Remember my choice on this phone</label>
+    <div class="foot"><button id="dCancel">Cancel</button></div>`);
+  const go = which => { if ($("dRemember").checked) localStorage.setItem("dmc_map", which); window.open(which === "apple" ? aUrl(addr) : gUrl(addr), "_blank"); closeModal(); if (S.role === "driver") renderDriver(); };
+  $("dGoogle").onclick = () => go("google"); $("dApple").onclick = () => go("apple"); $("dCancel").onclick = closeModal;
 }
 function driverClick(e) {
   const b = e.target.closest("button"); if (!b || !b.dataset.act) return;
   const a = b.dataset.act;
+  if (a === "dir") { openDirections(S.stops.find(s => s.id === b.dataset.id).address); return; }
+  if (a === "mapreset") { localStorage.removeItem("dmc_map"); renderDriver(); toast("You'll be asked which map app to use next time."); return; }
   guard(async () => {
     let r;
-    if (a === "runout") r = await api("runOut", { run: b.dataset.run });
+    if (a === "runundo") { for (const s of S.stops.filter(x => String(x.run) === b.dataset.run && x.status === "out")) r = await api("status", { id: s.id, status: "" }); }
+    else if (a === "runout") r = await api("runOut", { run: b.dataset.run });
     else if (a === "deliver") r = await api("status", { id: b.dataset.id, status: "delivered" });
     else if (a === "undo") r = await api("status", { id: b.dataset.id, status: "out" });
     applyDriver(r); renderDriver();
@@ -1055,7 +1084,7 @@ function renderDriverMap() {
   S.stops.filter(hasXY).forEach(s => {
     const ll = [parseFloat(s.lat), parseFloat(s.lng)]; bounds.push(ll);
     const ri = (+s.run || 1) - 1;
-    L.marker(ll, { icon: pin(s.seq || "·", COLORS[ri % COLORS.length]) }).bindPopup(stopPopup(s) + `<br><a target="_blank" rel="noopener" href="${gUrl(s.address)}">Directions</a>`).addTo(mapLayer);
+    L.marker(ll, { icon: pin(stopCode(s), COLORS[ri % COLORS.length]) }).bindPopup(stopPopup(s) + `<br><a href="#" onclick="openDirections(${JSON.stringify(s.address).replace(/"/g, "&quot;")});return false">Directions</a>`).addTo(mapLayer);
     if (s.run) (groups[s.run] = groups[s.run] || { color: COLORS[ri % COLORS.length], stops: [] }).stops.push(s);
   });
   map.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
@@ -1069,7 +1098,7 @@ function renderDriverMap() {
   document.querySelectorAll("[data-ver]").forEach(e => e.textContent = APP_VERSION);
   if (!SCRIPT_URL) $("demoBanner").classList.remove("hidden"), $("demoBanner").innerHTML = "DEMO MODE &mdash; data lives only in this browser. Passcodes: admin = <b>admin</b>, drivers = <b>1111, 2222, 3333, 4444, 5555</b>. Set SCRIPT_URL in index.html to go live.";
   await loadInfo();
-  let sess; try { sess = JSON.parse(localStorage.getItem("dmc_session")); } catch (e) { }
+  let sess; try { sess = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (e) { }
   if (sess && sess.role) {
     S.role = sess.role; S.driver = sess.driver; S.pass = sess.pass;
     try {

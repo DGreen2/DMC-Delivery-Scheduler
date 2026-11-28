@@ -4,6 +4,17 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.3 - 2026-11-27
+- Driver: one **Directions** button per stop. On Android it opens the phone's default map app; elsewhere it asks
+  Google or Apple Maps once and can remember the choice (change it from the button at the bottom of the list).
+- Driver: the run's **Out - left DMC** button becomes **Undo Out** once every stop in the run is out.
+- Runs are now lettered (Run A, B, C) and map pins / stop badges read A1, A2, A3, B1, ... (run letter + stop number).
+- Admin Schedule tab shows each stop's status (Out / Delivered with the time), each run's status, and delivered/out totals.
+  Admin pages refresh every 20 seconds.
+- Add `?demo` to the page address for a practice mode with fake data (separate from the live Sheet).
+- Fix: the driver's Map tab failed to draw (pin popups needed admin-only settings). Present since v1.0.
+- `Code.gs` unchanged.
+
 ## v1.2 - 2026-11-27
 - Import: pickups in the CSV are skipped; only deliveries are imported. The import dialog shows how many were skipped.
 - `Code.gs` unchanged.
