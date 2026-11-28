@@ -1,0 +1,5 @@
+# Real customer data must never go in this public repo
+*.csv
+*.xlsx
+*.xls
+!sample-deliveries.csv
