@@ -78,6 +78,7 @@ td.addr small,td small{color:var(--mut)}
 .pin{width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:12px;text-align:center;line-height:26px;letter-spacing:-.3px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .legend span{margin-right:12px;font-size:13px}
 /* settings */
+h3.sh{margin-bottom:5px}
 .srow{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:4px}
 .srow input{width:100%;box-sizing:border-box}
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}
@@ -184,7 +185,7 @@ td.addr small,td small{color:var(--mut)}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.5.1";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.5.2";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -1037,10 +1038,10 @@ function renderSettings() {
     <p style="margin:0 0 8px;color:var(--mut);font-size:13px">Everyone who ever drives for you. Choose who works each day with <b>Edit drivers for this day</b> on the Stops tab or when importing. Untick <b>Active</b> instead of deleting (old days keep their names).</p>
     <div id="drvRows">${S.drivers.map(drvRow).join("")}</div>
     <div class="bar"><button id="sAdd">+ Add driver</button></div>
-    <h3>Store (start / return point)</h3>
+    <h3 class="sh">Store (start / return point)</h3>
     <div class="srow"><div style="flex:1 1 260px"><label>Name</label><input id="sDepotName" value="${esc(st.depotName)}"></div><div style="flex:1.4 1 300px"><label>Address</label><input id="sDepotAddr" value="${esc(st.depotAddress)}"></div></div>
     <div class="srow"><div style="flex:0 1 180px"><label>Latitude</label><input id="sLat" value="${esc(st.depotLat)}"></div><div style="flex:0 1 180px"><label>Longitude</label><input id="sLng" value="${esc(st.depotLng)}"></div><div style="align-self:flex-end"><button id="sLocate">Locate address</button></div></div>
-    <h3>Scheduling</h3>
+    <h3 class="sh">Scheduling</h3>
     <div class="grid2">
       <div><label>Orders per run (capacity)</label><input id="sCap" type="number" min="1" value="${esc(st.capacity)}"></div>
       <div><label>Minutes per stop - cold</label><input id="sSvc" type="number" min="0" value="${esc(st.defaultSvc)}"></div>
@@ -1051,7 +1052,7 @@ function renderSettings() {
       <div><label>Reload time at store (min)</label><input id="sLoad" type="number" min="0" value="${esc(st.loadMin)}"></div>
       <div><label>Earliest departure</label><input id="sStart" type="time" value="${esc(st.dayStart)}"></div>
     </div>
-    <h3>Admin passcode</h3>
+    <h3 class="sh">Admin passcode</h3>
     <div class="row"><div><label>New admin passcode (leave blank to keep current)</label><input id="sAdminPass" autocomplete="off"></div></div>
     <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
     <p style="color:var(--mut);font-size:13px">Existing stops keep the "minutes at stop" they were imported with; new settings apply to future imports. Edit a stop to change its own time.</p>`;
