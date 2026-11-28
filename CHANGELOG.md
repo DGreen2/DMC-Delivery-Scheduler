@@ -4,6 +4,10 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.5.1 - 2026-11-27
+- Settings: store Name and Address fields are wider and sit side by side; Latitude and Longitude share the next line.
+- `Code.gs` unchanged.
+
 ## v1.5 - 2026-11-27
 - **Drivers are now people with their own list, and each day has its own roster.** New **Drivers** tab in the Sheet
   (Driver ID, Name, Passcode, Active, plus a "Day: <name>" column per day). Renaming a driver updates every day;
