@@ -180,7 +180,7 @@ td.addr small,td small{color:var(--mut)}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.3";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.4";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -199,7 +199,7 @@ const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 let S = {
   role: null, driver: null, pass: "", settings: null, days: [], day: "", stops: [], passcodes: {},
   tab: "stops", f: { type: "all", driver: "all", q: "", sort: "time" },
-  mapDriver: "all", mapRoutes: false, depot: null, drvTab: "list", info: null
+  mapDriver: "all", mapRun: "all", mapRoutes: false, depot: null, drvTab: "list", info: null
 };
 
 /* ---------------------------------------------------------------- utils */
@@ -797,17 +797,22 @@ async function drawRoutes(groups, depot, token) {
 }
 function renderAdminMap() {
   const st = S.settings;
+  // second dropdown: only when a single driver is chosen; lists that driver's runs
+  const runOpts = /^\d+$/.test(S.mapDriver) ? [...new Set(S.stops.filter(s => isDel(s) && String(s.driver) === S.mapDriver && s.run).map(s => +s.run))].sort((a, b) => a - b) : [];
+  if (!runOpts.map(String).includes(S.mapRun)) S.mapRun = "all";
   $("adminBody").innerHTML = `<div class="bar">
     <select id="mDrv"><option value="all">All stops</option><option value="none">Unassigned only</option>${st.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select>
+    ${runOpts.length ? `<select id="mRun"><option value="all">All runs</option>${runOpts.map(r => `<option value="${r}">Run ${runLbl(r)}</option>`).join("")}</select>` : ""}
     <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:14px;color:var(--ink)"><input type="checkbox" id="mRoutes" style="width:auto" ${S.mapRoutes ? "checked" : ""}> Show routes</label>
     <span class="legend">${st.driverNames.map((n, i) => `<span><span class="dot" style="background:${dColor(i + 1)}"></span>${esc(n)}</span>`).join("")}<span><span class="dot" style="background:#6b7280"></span>Unassigned</span></span></div><div id="map"></div>`;
   $("mDrv").value = S.mapDriver;
-  $("mDrv").onchange = e => { S.mapDriver = e.target.value; renderAdminBody(); };
+  $("mDrv").onchange = e => { S.mapDriver = e.target.value; S.mapRun = "all"; renderAdminBody(); };
+  if ($("mRun")) { $("mRun").value = S.mapRun; $("mRun").onchange = e => { S.mapRun = e.target.value; renderAdminBody(); }; }
   $("mRoutes").onchange = e => { S.mapRoutes = e.target.checked; renderAdminBody(); };
   mountMap("map");
   const dp = { name: st.depotName, address: st.depotAddress, lat: st.depotLat, lng: st.depotLng };
   const bounds = [[+dp.lat, +dp.lng]]; depotMarker(dp).addTo(mapLayer);
-  const list = S.stops.filter(s => isDel(s) && hasXY(s) && (S.mapDriver === "all" || (S.mapDriver === "none" ? !s.driver : String(s.driver) === S.mapDriver)));
+  const list = S.stops.filter(s => isDel(s) && hasXY(s) && (S.mapDriver === "all" || (S.mapDriver === "none" ? !s.driver : String(s.driver) === S.mapDriver && (S.mapRun === "all" || String(s.run) === S.mapRun))));
   list.forEach(s => {
     const ll = [parseFloat(s.lat), parseFloat(s.lng)]; bounds.push(ll);
     L.marker(ll, { icon: pin(stopCode(s), s.driver ? dColor(s.driver) : "#6b7280") }).bindPopup(stopPopup(s)).addTo(mapLayer);

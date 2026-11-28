@@ -4,6 +4,11 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.4 - 2026-11-27
+- Admin map: choosing a single driver adds a second dropdown (All runs / Run A / Run B / ...). Pins and the
+  "Show routes" lines follow both dropdowns, so you can view one driver's single run.
+- `Code.gs` unchanged.
+
 ## v1.3 - 2026-11-27
 - Driver: one **Directions** button per stop. On Android it opens the phone's default map app; elsewhere it asks
   Google or Apple Maps once and can remember the choice (change it from the button at the bottom of the list).
