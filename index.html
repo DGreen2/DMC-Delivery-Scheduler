@@ -192,7 +192,7 @@ const NOMINATIM = "https://nominatim.openstreetmap.org/search";
 const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#008080", "#9a6324", "#800000"];
 const DEFAULT_SETTINGS = {
   activeDay: "",
-  depotName: "Delicious Moments Catering", depotAddress: "Merrick Rd, Baldwin, NY", depotLat: 40.6565, depotLng: -73.609,
+  depotName: "Delicious Moments Catering", depotAddress: "792 Merrick Rd, Baldwin, NY", depotLat: 40.6565, depotLng: -73.609,
   capacity: 3, defaultSvc: 10, hotSvc: 25, earlyMin: 45, lateMin: 15, traffic: 1.25, loadMin: 10, dayStart: "08:00"
 };
 
@@ -988,10 +988,15 @@ function openImport() {
   const d = new Date(), today = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
   openModal(`<h3>Import deliveries from CSV</h3>
     <input type="file" id="iFile" accept=".csv,.tsv,.txt,text/csv">
+    ${SCRIPT_URL ? "" : '<p style="margin:8px 0 0;font-size:14px">or <button id="iSample">Use sample data</button> <small style="color:var(--mut)">(the hosted file sample-deliveries.csv: 40 made-up deliveries)</small></p>'}
     <div id="iBody"></div>`);
-  $("iFile").onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    const rows = parseCSV(await f.text()); if (rows.length < 2) { $("iBody").innerHTML = '<p class="notice">That file has no data rows.</p>'; return; }
+  if (!SCRIPT_URL) $("iSample").onclick = async () => {
+    try { const r = await fetch("sample-deliveries.csv", { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); load(await r.text()); }
+    catch (err) { $("iBody").innerHTML = '<p class="notice">Could not load the sample file (' + esc(err.message) + ').</p>'; }
+  };
+  $("iFile").onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text()); };
+  const load = text => {
+    const rows = parseCSV(text); if (rows.length < 2) { $("iBody").innerHTML = '<p class="notice">That file has no data rows.</p>'; return; }
     const headers = rows[0].map(h => String(h).trim()), data = rows.slice(1);
     let map = guessMapping(headers);
     let chosen = (S.day && S.roster.length) ? S.roster.filter(id => (drvById(id) || {}).active) : S.drivers.filter(d => d.active).map(d => d.id);   // pre-ticked: the last day's drivers
