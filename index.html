@@ -78,7 +78,7 @@ td.addr small,td small{color:var(--mut)}
 .pin{width:30px;height:30px;border-radius:50%;color:#fff;font-weight:700;font-size:12px;text-align:center;line-height:26px;letter-spacing:-.3px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .legend span{margin-right:12px;font-size:13px}
 /* settings */
-h3.sh{margin-bottom:5px}
+h3.sh{margin:15px 0 0}
 .srow{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:4px}
 .srow input{width:100%;box-sizing:border-box}
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}
@@ -1034,7 +1034,7 @@ function renderSettings() {
   const st = S.settings;
   const drvRow = d => `<div class="drow" data-row><span class="dot" style="background:${d.id ? dColor(d.id) : "#9ca3af"};width:16px;height:16px"></span><input data-did="${esc(d.id)}" data-f="name" value="${esc(d.name)}" placeholder="Driver name"><input data-f="passcode" value="${esc(d.passcode)}" placeholder="passcode (blank = can't log in)" autocomplete="off"><label style="display:flex;gap:4px;align-items:center;margin:0;font-size:13px;color:var(--ink)"><input type="checkbox" data-f="active" ${d.active ? "checked" : ""} style="width:auto"> Active</label></div>`;
   $("adminBody").innerHTML = `
-    <h3 style="margin-top:0">Drivers</h3>
+    <h3 class="sh">Drivers</h3>
     <p style="margin:0 0 8px;color:var(--mut);font-size:13px">Everyone who ever drives for you. Choose who works each day with <b>Edit drivers for this day</b> on the Stops tab or when importing. Untick <b>Active</b> instead of deleting (old days keep their names).</p>
     <div id="drvRows">${S.drivers.map(drvRow).join("")}</div>
     <div class="bar"><button id="sAdd">+ Add driver</button></div>
