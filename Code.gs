@@ -1,20 +1,29 @@
 /**
- * DMC Delivery Scheduler - Apps Script backend
+ * DMC Delivery Scheduler - Apps Script backend  (API version 2)
  *
- * Bound to a Google Sheet (Extensions > Apps Script). Each "day" of deliveries is its own
- * tab in the Sheet (named by the admin when importing, e.g. 2026-12-24). Tabs whose A1 cell
- * is not "ID" are ignored, so you can keep other tabs in the same file.
+ * Bound to a Google Sheet (Extensions > Apps Script). Tabs:
+ *   Drivers   - the master list of drivers: Driver ID, Name, Passcode, Active, then one "Day: <name>" column per
+ *               delivery day with a 1 for every driver working that day.
+ *   <day>     - one tab per delivery day (named by the admin when importing, e.g. 2026-12-24).
+ * Tabs whose A1 cell is not "ID" are ignored as days, so you can keep other tabs in the same file.
  *
  * Passcodes
- *   ADMIN_PASSCODE        Script Properties (Project Settings > Script Properties). Required.
- *   DRIVER_n_PASSCODE     One per driver (n = 1..8). Set from the admin page > Settings,
- *                         or directly in Script Properties. A driver with no passcode cannot log in.
+ *   ADMIN_PASSCODE   Script Properties (Project Settings > Script Properties). Required.
+ *   Driver passcodes live in the Drivers tab and are edited from the admin page > Settings (or in the Sheet).
  *
- * Other settings (driver names, depot, capacity, active day...) live in the SETTINGS script
- * property and are edited from the admin page.
+ * Other settings (capacity, depot, active day...) live in the SETTINGS script property and are edited from
+ * the admin page.
+ *
+ * v2 migration: the first request after deploying this version creates the Drivers tab from the old
+ * driver names (SETTINGS) and passcodes (DRIVER_n_PASSCODE properties), ticks them for every existing day,
+ * and then removes the old DRIVER_n_PASSCODE properties.
  */
 
-const MAX_DRIVERS = 8;
+const API_VERSION = 2;
+const DRIVERS_SHEET = 'Drivers';
+const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
+const DAY_PREFIX = 'Day: ';
+const LEGACY_NAMES = ['Driver 1', 'Driver 2', 'Driver 3', 'Driver 4', 'Driver 5'];
 
 const FIELDS = ['id', 'invoice', 'type', 'time', 'address', 'town', 'customer', 'phone', 'food', 'prepaid', 'tip',
   'lat', 'lng', 'driver', 'run', 'seq', 'depart', 'eta', 'status', 'svc', 'locked', 'notes', 'outAt', 'doneAt'];
@@ -24,7 +33,6 @@ const SYSTEM_FIELDS = { id: 1, outAt: 1, doneAt: 1 };
 
 const DEFAULTS = {
   activeDay: '',
-  driverNames: ['Driver 1', 'Driver 2', 'Driver 3', 'Driver 4', 'Driver 5'],
   depotName: 'Delicious Moments Catering',
   depotAddress: 'Merrick Rd, Baldwin, NY',   // set the exact street address in the admin Settings tab
   depotLat: 40.6565,
@@ -51,17 +59,16 @@ function doPost(e) {
     return json_({ ok: false, error: 'Bad request' });
   }
 
-  // Public: the home page needs driver names (no passcode).
-  if (req.action === 'info') return json_(info_());
-
-  const who = auth_(req);
-  if (!who) return json_({ ok: false, error: 'auth' });
-
   const lock = LockService.getScriptLock();
   let locked = false;
   try {
     lock.waitLock(20000);
     locked = true;
+    // Public: the home page needs driver names (no passcode).
+    if (req.action === 'info') return json_(info_());
+
+    const who = auth_(req);
+    if (!who) return json_({ ok: false, error: 'auth' });
     const out = who.role === 'admin' ? admin_(req) : driver_(req, who.driver);
     return json_(out);
   } catch (err) {
@@ -76,42 +83,174 @@ function doPost(e) {
 function auth_(req) {
   const pass = String(req.passcode || '').trim();
   if (!pass) return null;
-  const props = PropertiesService.getScriptProperties();
   if (req.role === 'admin') {
-    const a = props.getProperty('ADMIN_PASSCODE');
+    const a = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE');
     return a && pass === a ? { role: 'admin' } : null;
   }
   if (req.role === 'driver') {
-    const n = parseInt(req.driver, 10);
-    if (!(n >= 1 && n <= settings_().driverNames.length)) return null;
-    const d = props.getProperty('DRIVER_' + n + '_PASSCODE');
-    return d && pass === d ? { role: 'driver', driver: n } : null;
+    const id = String(req.driver || '');
+    const d = readDrivers_().drivers.filter(function (x) { return x.id === id; })[0];
+    return d && d.active && d.passcode && pass === d.passcode ? { role: 'driver', driver: id } : null;
   }
   return null;
 }
 
+function rawSettings_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('SETTINGS') || '{}'); } catch (err) { return {}; }
+}
+
 function settings_() {
-  const props = PropertiesService.getScriptProperties();
-  let saved = {};
-  try { saved = JSON.parse(props.getProperty('SETTINGS') || '{}'); } catch (err) { saved = {}; }
+  const saved = rawSettings_();
   const out = {};
   Object.keys(DEFAULTS).forEach(function (k) { out[k] = saved[k] !== undefined ? saved[k] : DEFAULTS[k]; });
-  out.driverNames = out.driverNames.slice(0, MAX_DRIVERS);
   return out;
 }
 
 function saveSettings_(s) {
-  PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(s));
+  // keep any legacy keys (driverNames) untouched so a rollback to v1 would still work
+  const merged = rawSettings_();
+  Object.keys(s).forEach(function (k) { merged[k] = s[k]; });
+  PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(merged));
 }
 
 function info_() {
   const s = settings_();
+  const rd = readDrivers_();
+  const roster = s.activeDay ? rosterFor_(rd, s.activeDay) : [];
+  let list = rd.drivers.filter(function (d) { return d.active; });
+  if (roster.length) list = list.filter(function (d) { return roster.indexOf(d.id) >= 0; });
   return {
-    ok: true,
-    drivers: s.driverNames.map(function (name, i) { return { n: i + 1, name: name }; }),
+    ok: true, apiVersion: API_VERSION,
+    drivers: list.map(function (d) { return { n: d.id, name: d.name }; }),
     activeDay: s.activeDay,
     depot: { name: s.depotName, address: s.depotAddress, lat: s.depotLat, lng: s.depotLng }
   };
+}
+
+// ---------- Drivers tab ----------
+
+function isOn_(v) {          // roster cell: blank = not working
+  if (v === true) return true;
+  const t = String(v === null || v === undefined ? '' : v).trim().toLowerCase();
+  return t !== '' && t !== '0' && t !== 'false' && t !== 'no' && t !== 'n';
+}
+function isActive_(v) {      // Active cell: blank = active
+  if (v === false) return false;
+  const t = String(v === null || v === undefined ? '' : v).trim().toLowerCase();
+  return !(t === '0' || t === 'false' || t === 'no' || t === 'n' || t === 'inactive');
+}
+
+function driversSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(DRIVERS_SHEET);
+  if (sh) return sh;
+  sh = ss.insertSheet(DRIVERS_SHEET);
+  sh.getRange(1, 1, 1, DRIVER_HEADERS.length).setValues([DRIVER_HEADERS]).setFontWeight('bold').setBackground('#e8f0fe');
+  sh.setFrozenRows(1);
+  sh.setColumnWidth(2, 180);
+  sh.setColumnWidth(3, 120);
+  migrateLegacyDrivers_(sh);
+  return sh;
+}
+
+function migrateLegacyDrivers_(sh) {
+  const props = PropertiesService.getScriptProperties();
+  const names = rawSettings_().driverNames || LEGACY_NAMES;
+  const rows = [];
+  names.forEach(function (name, i) {
+    const key = 'DRIVER_' + (i + 1) + '_PASSCODE';
+    rows.push([String(i + 1), String(name || ('Driver ' + (i + 1))), props.getProperty(key) || '', '1']);
+  });
+  const range = sh.getRange(2, 1, rows.length, 4);
+  range.setNumberFormat('@');
+  range.setValues(rows);
+  // every existing day was worked by all of the old drivers
+  listDays_().forEach(function (day) { writeRoster_(sh, day, rows.map(function (r) { return r[0]; })); });
+  names.forEach(function (n, i) { props.deleteProperty('DRIVER_' + (i + 1) + '_PASSCODE'); });
+}
+
+// Returns { sh, drivers:[{id,name,passcode,active,row,days:{dayName:true}}], dayCols:{dayName:colIndex(1-based)} }
+function readDrivers_() {
+  const sh = driversSheet_();
+  const last = sh.getLastRow(), lastCol = Math.max(sh.getLastColumn(), DRIVER_HEADERS.length);
+  const vals = sh.getRange(1, 1, Math.max(last, 1), lastCol).getValues();
+  const dayCols = {};
+  vals[0].forEach(function (h, i) {
+    if (i >= DRIVER_HEADERS.length && String(h).indexOf(DAY_PREFIX) === 0) dayCols[String(h).slice(DAY_PREFIX.length)] = i + 1;
+  });
+  let maxId = 0;
+  for (let r = 1; r < vals.length; r++) { const n = parseInt(vals[r][0], 10); if (n > maxId) maxId = n; }
+  const drivers = [];
+  let dirty = false;
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    if (row[0] === '' && row[1] === '') continue;
+    if (row[0] === '') { row[0] = ++maxId; dirty = true; sh.getRange(r + 1, 1).setNumberFormat('@').setValue(String(row[0])); }  // rows typed into the Sheet
+    const days = {};
+    Object.keys(dayCols).forEach(function (d) { if (isOn_(row[dayCols[d] - 1])) days[d] = true; });
+    drivers.push({
+      id: String(row[0]), name: String(row[1] === '' ? 'Driver ' + row[0] : row[1]), passcode: String(row[2] === null ? '' : row[2]).trim(),
+      active: isActive_(row[3]), row: r + 1, days: days
+    });
+  }
+  return { sh: sh, drivers: drivers, dayCols: dayCols };
+}
+
+function rosterFor_(rd, day) {
+  return rd.drivers.filter(function (d) { return d.days[day]; }).map(function (d) { return d.id; });
+}
+
+// Writes the "Day: <name>" column: 1 for each driver id in ids.
+function writeRoster_(sh, day, ids) {
+  const last = sh.getLastRow(), lastCol = Math.max(sh.getLastColumn(), DRIVER_HEADERS.length);
+  const header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  let col = 0;
+  header.forEach(function (h, i) { if (i >= DRIVER_HEADERS.length && String(h) === DAY_PREFIX + day) col = i + 1; });
+  if (!col) {
+    col = lastCol + 1;
+    sh.getRange(1, col).setValue(DAY_PREFIX + day).setFontWeight('bold').setBackground('#fde9d9');
+  }
+  if (last < 2) return;
+  const idVals = sh.getRange(2, 1, last - 1, 1).getValues();
+  const range = sh.getRange(2, col, last - 1, 1);
+  range.setNumberFormat('@');
+  range.setValues(idVals.map(function (r) { return [ids.indexOf(String(r[0])) >= 0 ? '1' : '']; }));
+}
+
+function deleteRosterCol_(day) {
+  const rd = readDrivers_();
+  if (rd.dayCols[day]) rd.sh.deleteColumn(rd.dayCols[day]);
+}
+
+function publicDrivers_(rd) {
+  return rd.drivers.map(function (d) { return { id: d.id, name: d.name, passcode: d.passcode, active: d.active }; });
+}
+
+function saveDrivers_(list) {
+  const rd = readDrivers_();
+  const sh = rd.sh;
+  let maxId = 0;
+  rd.drivers.forEach(function (d) { const n = parseInt(d.id, 10); if (n > maxId) maxId = n; });
+  const byId = {};
+  rd.drivers.forEach(function (d) { byId[d.id] = d; });
+  let nextRow = Math.max(sh.getLastRow(), 1) + 1;
+  (list || []).forEach(function (raw) {
+    const name = String(raw.name || '').trim().slice(0, 40);
+    const pass = String(raw.passcode || '').trim().slice(0, 40);
+    const active = raw.active === false || raw.active === '0' || raw.active === 0 ? '0' : '1';
+    const existing = raw.id !== undefined && raw.id !== null && raw.id !== '' ? byId[String(raw.id)] : null;
+    if (existing) {
+      const range = sh.getRange(existing.row, 2, 1, 3);
+      range.setNumberFormat('@');
+      range.setValues([[name || existing.name, pass, active]]);
+    } else {
+      if (!name) return;
+      const id = String(++maxId);
+      const range = sh.getRange(nextRow++, 1, 1, 4);
+      range.setNumberFormat('@');
+      range.setValues([[id, name, pass, active]]);
+    }
+  });
 }
 
 // ---------- admin actions ----------
@@ -128,9 +267,11 @@ function admin_(req) {
     case 'import': {
       const name = safeName_(req.sheet);
       if (!name) throw new Error('Enter a name for the day (e.g. 2026-12-24).');
+      if (name === DRIVERS_SHEET) throw new Error('That name is reserved.');
       let sh = ss.getSheetByName(name);
       if (sh && !isDay_(sh)) throw new Error('A tab named "' + name + '" already exists and is not a delivery day.');
       if (sh && !req.replace) throw new Error('A day named "' + name + '" already exists.');
+      const rd = readDrivers_();   // make sure the Drivers tab exists first
       if (!sh) sh = newDaySheet_(name);
       const stops = (req.stops || []).slice(0, 500).map(function (raw) {
         const st = blank_();
@@ -139,6 +280,12 @@ function admin_(req) {
         return st;
       });
       writeStops_(sh, stops);
+      const known = {};
+      rd.drivers.forEach(function (d) { known[d.id] = true; });
+      const ids = Array.isArray(req.roster)
+        ? req.roster.map(String).filter(function (id) { return known[id]; })
+        : rd.drivers.filter(function (d) { return d.active; }).map(function (d) { return d.id; });
+      writeRoster_(rd.sh, name, ids);
       if (!s.activeDay || req.makeActive) { s.activeDay = name; saveSettings_(s); }
       return adminLoad_(name);
     }
@@ -146,12 +293,16 @@ function admin_(req) {
     case 'update': {
       const sh = daySheet_(req.day);
       const stops = readStops_(sh);
+      const known = {};
+      readDrivers_().drivers.forEach(function (d) { known[d.id] = true; });
       const byId = {};
       stops.forEach(function (st) { byId[st.id] = st; });
       (req.patches || []).forEach(function (p) {
         const st = byId[p.id];
         if (!st) return;
-        applyPatch_(st, clean_(p.patch || {}));
+        const patch = clean_(p.patch || {});
+        if (patch.driver && !known[patch.driver]) throw new Error('Unknown driver.');
+        applyPatch_(st, patch);
       });
       writeStops_(sh, stops);
       return adminLoad_(req.day);
@@ -178,7 +329,8 @@ function admin_(req) {
 
     case 'setActive': {
       const name = safeName_(req.day);
-      if (!name || !ss.getSheetByName(name)) throw new Error('Day not found.');
+      const target = name ? ss.getSheetByName(name) : null;
+      if (!target || !isDay_(target)) throw new Error('Day not found.');
       s.activeDay = name;
       saveSettings_(s);
       return adminLoad_(name);
@@ -186,20 +338,29 @@ function admin_(req) {
 
     case 'deleteDay': {
       const sh = daySheet_(req.day);
+      deleteRosterCol_(req.day);
       if (ss.getSheets().length <= 1) ss.insertSheet('Scratch');
       ss.deleteSheet(sh);
       if (s.activeDay === req.day) { s.activeDay = ''; saveSettings_(s); }
       return adminLoad_('');
     }
 
+    case 'saveDrivers':
+      saveDrivers_(req.drivers);
+      return adminLoad_(req.day);
+
+    case 'setRoster': {
+      daySheet_(req.day);
+      const rd = readDrivers_();
+      const known = {};
+      rd.drivers.forEach(function (d) { known[d.id] = true; });
+      writeRoster_(rd.sh, safeName_(req.day), (req.ids || []).map(String).filter(function (id) { return known[id]; }));
+      return adminLoad_(req.day);
+    }
+
     case 'saveSettings': {
       const inc = req.settings || {};
       const next = settings_();
-      if (Array.isArray(inc.driverNames)) {
-        const names = inc.driverNames.map(function (n, i) { return String(n || '').trim().slice(0, 40) || ('Driver ' + (i + 1)); });
-        if (names.length < 1 || names.length > MAX_DRIVERS) throw new Error('Between 1 and ' + MAX_DRIVERS + ' drivers.');
-        next.driverNames = names;
-      }
       ['depotName', 'depotAddress', 'dayStart'].forEach(function (k) {
         if (inc[k] !== undefined) next[k] = String(inc[k]).trim().slice(0, 200);
       });
@@ -210,20 +371,10 @@ function admin_(req) {
         next[k] = v;
       });
       saveSettings_(next);
-
-      const props = PropertiesService.getScriptProperties();
-      const pcs = req.passcodes || {};
-      for (let n = 1; n <= MAX_DRIVERS; n++) {
-        const key = 'DRIVER_' + n + '_PASSCODE';
-        if (n > next.driverNames.length) { props.deleteProperty(key); continue; }
-        if (pcs[n] === undefined) continue;
-        const code = String(pcs[n]).trim();
-        if (code) props.setProperty(key, code); else props.deleteProperty(key);
-      }
       if (req.adminPasscode) {
         const ap = String(req.adminPasscode).trim();
         if (ap.length < 4) throw new Error('Admin passcode must be at least 4 characters.');
-        props.setProperty('ADMIN_PASSCODE', ap);
+        PropertiesService.getScriptProperties().setProperty('ADMIN_PASSCODE', ap);
       }
       return adminLoad_(req.day);
     }
@@ -238,21 +389,21 @@ function adminLoad_(day) {
   const days = listDays_();
   day = day || s.activeDay || days[0] || '';
   if (days.indexOf(day) < 0) day = days[0] || '';
-  const props = PropertiesService.getScriptProperties();
-  const passcodes = {};
-  for (let n = 1; n <= s.driverNames.length; n++) passcodes[n] = props.getProperty('DRIVER_' + n + '_PASSCODE') || '';
+  const rd = readDrivers_();
   return {
-    ok: true, role: 'admin', settings: s, days: days, day: day, passcodes: passcodes,
+    ok: true, role: 'admin', apiVersion: API_VERSION, settings: s, days: days, day: day,
+    drivers: publicDrivers_(rd), roster: day ? rosterFor_(rd, day) : [],
     stops: day ? readStops_(daySheet_(day)) : []
   };
 }
 
 // ---------- driver actions ----------
 
-function driver_(req, n) {
+function driver_(req, id) {
   const s = settings_();
   const day = s.activeDay;
   const sh = day ? SpreadsheetApp.getActiveSpreadsheet().getSheetByName(day) : null;
+  const me = readDrivers_().drivers.filter(function (d) { return d.id === id; })[0];
 
   if (req.action === 'status' || req.action === 'runOut') {
     if (!sh) throw new Error('No active day.');
@@ -262,12 +413,12 @@ function driver_(req, n) {
       const status = String(req.status || '');
       if (['', 'out', 'delivered'].indexOf(status) < 0) throw new Error('Bad status');
       stops.forEach(function (st) {
-        if (st.id === req.id && String(st.driver) === String(n)) { setStatus_(st, status); changed = true; }
+        if (st.id === req.id && String(st.driver) === id) { setStatus_(st, status); changed = true; }
       });
       if (!changed) throw new Error('Stop not found.');
     } else {
       stops.forEach(function (st) {
-        if (String(st.driver) === String(n) && String(st.run) === String(req.run) && !st.status) {
+        if (String(st.driver) === id && String(st.run) === String(req.run) && !st.status) {
           setStatus_(st, 'out');
           changed = true;
         }
@@ -278,13 +429,13 @@ function driver_(req, n) {
 
   // 'login' / 'load' / after an update: return this driver's stops
   const mine = sh ? readStops_(sh).filter(function (st) {
-    return String(st.driver) === String(n) && st.type !== 'Pickup';
+    return String(st.driver) === id && st.type !== 'Pickup';
   }) : [];
   mine.sort(function (a, b) {
     return (Number(a.run) || 999) - (Number(b.run) || 999) || (Number(a.seq) || 999) - (Number(b.seq) || 999);
   });
   return {
-    ok: true, role: 'driver', driver: { n: n, name: s.driverNames[n - 1] }, day: day,
+    ok: true, role: 'driver', apiVersion: API_VERSION, driver: { n: id, name: me ? me.name : 'Driver' }, day: day,
     depot: { name: s.depotName, address: s.depotAddress, lat: s.depotLat, lng: s.depotLng },
     stops: mine
   };
@@ -313,7 +464,7 @@ function safeName_(n) {
 }
 
 function isDay_(sh) {
-  return sh.getLastRow() >= 1 && String(sh.getRange(1, 1).getValue()) === 'ID';
+  return sh.getName() !== DRIVERS_SHEET && sh.getLastRow() >= 1 && String(sh.getRange(1, 1).getValue()) === 'ID';
 }
 
 function listDays_() {

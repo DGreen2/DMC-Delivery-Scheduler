@@ -79,7 +79,9 @@ td.addr small,td small{color:var(--mut)}
 .legend span{margin-right:12px;font-size:13px}
 /* settings */
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}
-.drow{display:grid;grid-template-columns:34px 1fr 1fr;gap:8px;align-items:center;margin-bottom:6px}
+.drow{display:grid;grid-template-columns:20px 1fr 1fr 80px;gap:8px;align-items:center;margin-bottom:6px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px;margin:8px 0}
+.checks label{display:flex;gap:8px;align-items:center;margin:0;font-size:15px;color:var(--ink);padding:4px 0}
 /* modal */
 #modalRoot .back{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px}
 #modalRoot .modal{background:#fff;border-radius:12px;padding:16px;max-width:760px;width:100%}
@@ -180,13 +182,13 @@ td.addr small,td small{color:var(--mut)}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.4";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.5";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
 const COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#008080", "#9a6324", "#800000"];
 const DEFAULT_SETTINGS = {
-  activeDay: "", driverNames: ["Driver 1", "Driver 2", "Driver 3", "Driver 4", "Driver 5"],
+  activeDay: "",
   depotName: "Delicious Moments Catering", depotAddress: "Merrick Rd, Baldwin, NY", depotLat: 40.6565, depotLng: -73.609,
   capacity: 3, defaultSvc: 10, hotSvc: 10, earlyMin: 30, lateMin: 15, traffic: 1.25, loadMin: 10, dayStart: "07:00"
 };
@@ -197,7 +199,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 let S = {
-  role: null, driver: null, pass: "", settings: null, days: [], day: "", stops: [], passcodes: {},
+  role: null, driver: null, pass: "", settings: null, days: [], day: "", stops: [], drivers: [], roster: [],
   tab: "stops", f: { type: "all", driver: "all", q: "", sort: "time" },
   mapDriver: "all", mapRun: "all", mapRoutes: false, depot: null, drvTab: "list", info: null
 };
@@ -289,24 +291,42 @@ async function api(action, data) {
   if (!SCRIPT_URL) return demoApi(body);
   const res = await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
   let out; try { out = await res.json(); } catch (e) { throw new Error("Could not reach the server. Check SCRIPT_URL / deployment access."); }
+  if (out.ok && (out.apiVersion || 0) < API_VERSION && body.action !== "status" && body.action !== "runOut") throw new Error("The Google Sheet script is out of date. Paste the newest Code.gs into Apps Script and deploy a new version (see SETUP.md).");
   if (!out.ok) { const e = new Error(out.error === "auth" ? "Wrong passcode" : out.error); e.auth = out.error === "auth"; throw e; }
   return out;
 }
 
-/* ---------------------------------------------------------------- demo backend */
-const DEMO_KEY = "dmc_demo_v1";
+/* ---------------------------------------------------------------- demo backend (mirrors Code.gs, API version 2) */
+const API_VERSION = 2;
+const DEMO_KEY = "dmc_demo_v2";
 function demoState() {
   let d; try { d = JSON.parse(localStorage.getItem(DEMO_KEY)); } catch (e) { }
-  if (!d) d = { settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), pass: { admin: "admin", 1: "1111", 2: "2222", 3: "3333", 4: "4444", 5: "5555" }, days: {} };
-  return d;
+  if (d) return d;
+  let old; try { old = JSON.parse(localStorage.getItem("dmc_demo_v1")); } catch (e) { }   // carry over a v1 practice session
+  if (old) {
+    const names = old.settings.driverNames || [];
+    const drivers = names.map((name, i) => ({ id: String(i + 1), name, passcode: old.pass[i + 1] || "", active: true }));
+    const roster = {}; Object.keys(old.days).forEach(k => roster[k] = drivers.map(x => x.id));
+    delete old.settings.driverNames;
+    return { settings: old.settings, admin: old.pass.admin || "admin", drivers, roster, days: old.days };
+  }
+  return {
+    settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), admin: "admin", days: {}, roster: {},
+    drivers: [1, 2, 3, 4, 5].map(i => ({ id: String(i), name: "Driver " + i, passcode: String(i).repeat(4), active: true }))
+  };
 }
 async function demoApi(b) {
   const d = demoState(), s = d.settings, save = () => localStorage.setItem(DEMO_KEY, JSON.stringify(d));
   const depot = { name: s.depotName, address: s.depotAddress, lat: s.depotLat, lng: s.depotLng };
-  if (b.action === "info") return { ok: true, drivers: s.driverNames.map((name, i) => ({ n: i + 1, name })), activeDay: s.activeDay, depot };
+  const rosterOf = day => d.roster[day] || [];
+  if (b.action === "info") {
+    let list = d.drivers.filter(x => x.active); const r = s.activeDay ? rosterOf(s.activeDay) : [];
+    if (r.length) list = list.filter(x => r.includes(x.id));
+    return { ok: true, apiVersion: API_VERSION, drivers: list.map(x => ({ n: x.id, name: x.name })), activeDay: s.activeDay, depot };
+  }
   let who = null;
-  if (b.role === "admin" && b.passcode && b.passcode === d.pass.admin) who = { role: "admin" };
-  else if (b.role === "driver") { const n = +b.driver; if (n >= 1 && n <= s.driverNames.length && b.passcode && b.passcode === d.pass[n]) who = { role: "driver", driver: n }; }
+  if (b.role === "admin" && b.passcode && b.passcode === d.admin) who = { role: "admin" };
+  else if (b.role === "driver") { const me = d.drivers.find(x => x.id === String(b.driver)); if (me && me.active && me.passcode && b.passcode === me.passcode) who = { role: "driver", driver: me.id }; }
   if (!who) { const e = new Error("Wrong passcode"); e.auth = true; throw e; }
   const blank = () => ({ id: "", invoice: "", type: "Delivery", time: "", address: "", town: "", customer: "", phone: "", food: "", prepaid: "", tip: "", lat: "", lng: "", driver: "", run: "", seq: "", depart: "", eta: "", status: "", svc: "", locked: "", notes: "", outAt: "", doneAt: "" });
   const clean = raw => { const o = {}; Object.keys(blank()).forEach(k => { if (raw[k] != null) o[k] = String(raw[k]).trim().slice(0, 500); }); if (o.type !== undefined) o.type = /pick/i.test(o.type) ? "Pickup" : "Delivery"; return o; };
@@ -314,19 +334,22 @@ async function demoApi(b) {
   const setStatus = (st, v) => { st.status = v; if (v === "out") { st.outAt = nowS(); st.doneAt = ""; } else if (v === "delivered") { st.doneAt = nowS(); if (!st.outAt) st.outAt = st.doneAt; } else { st.outAt = ""; st.doneAt = ""; } };
   const adminLoad = day => {
     const days = Object.keys(d.days); day = day || s.activeDay || days[0] || ""; if (!d.days[day]) day = days[0] || "";
-    const passcodes = {}; for (let n = 1; n <= s.driverNames.length; n++) passcodes[n] = d.pass[n] || "";
-    return { ok: true, role: "admin", settings: JSON.parse(JSON.stringify(s)), days, day, passcodes, stops: day ? JSON.parse(JSON.stringify(d.days[day])) : [] };
+    return {
+      ok: true, role: "admin", apiVersion: API_VERSION, settings: JSON.parse(JSON.stringify(s)), days, day,
+      drivers: JSON.parse(JSON.stringify(d.drivers)), roster: day ? rosterOf(day).slice() : [], stops: day ? JSON.parse(JSON.stringify(d.days[day])) : []
+    };
   };
   if (who.role === "driver") {
     const stops = d.days[s.activeDay] || [];
     if (b.action === "status") {
-      const st = stops.find(x => x.id === b.id && String(x.driver) === String(who.driver)); if (!st) throw new Error("Stop not found.");
+      const st = stops.find(x => x.id === b.id && String(x.driver) === who.driver); if (!st) throw new Error("Stop not found.");
       setStatus(st, b.status || ""); save();
     } else if (b.action === "runOut") {
-      stops.forEach(x => { if (String(x.driver) === String(who.driver) && String(x.run) === String(b.run) && !x.status) setStatus(x, "out"); }); save();
+      stops.forEach(x => { if (String(x.driver) === who.driver && String(x.run) === String(b.run) && !x.status) setStatus(x, "out"); }); save();
     }
-    const mine = stops.filter(x => String(x.driver) === String(who.driver) && x.type !== "Pickup").sort((a, c) => (+a.run || 999) - (+c.run || 999) || (+a.seq || 999) - (+c.seq || 999));
-    return { ok: true, role: "driver", driver: { n: who.driver, name: s.driverNames[who.driver - 1] }, day: s.activeDay, depot, stops: JSON.parse(JSON.stringify(mine)) };
+    const mine = stops.filter(x => String(x.driver) === who.driver && x.type !== "Pickup").sort((a, c) => (+a.run || 999) - (+c.run || 999) || (+a.seq || 999) - (+c.seq || 999));
+    const me = d.drivers.find(x => x.id === who.driver);
+    return { ok: true, role: "driver", apiVersion: API_VERSION, driver: { n: who.driver, name: me ? me.name : "Driver" }, day: s.activeDay, depot, stops: JSON.parse(JSON.stringify(mine)) };
   }
   switch (b.action) {
     case "login": case "load": return adminLoad(b.day);
@@ -335,26 +358,39 @@ async function demoApi(b) {
       if (!name) throw new Error("Enter a name for the day (e.g. 2026-12-24).");
       if (d.days[name] && !b.replace) throw new Error('A day named "' + name + '" already exists.');
       d.days[name] = (b.stops || []).map(r => Object.assign(blank(), clean(r), { id: uid() }));
+      d.roster[name] = Array.isArray(b.roster) ? b.roster.map(String).filter(id => d.drivers.some(x => x.id === id)) : d.drivers.filter(x => x.active).map(x => x.id);
       if (!s.activeDay || b.makeActive) s.activeDay = name;
       save(); return adminLoad(name);
     }
     case "update": {
       const stops = d.days[b.day]; if (!stops) throw new Error("Day not found.");
-      (b.patches || []).forEach(p => { const st = stops.find(x => x.id === p.id); if (!st) return; const c = clean(p.patch || {}); Object.keys(c).forEach(k => { if (k === "id" || k === "outAt" || k === "doneAt") return; if (k === "status") setStatus(st, c.status); else st[k] = c[k]; }); });
+      (b.patches || []).forEach(p => {
+        const st = stops.find(x => x.id === p.id); if (!st) return; const c = clean(p.patch || {});
+        if (c.driver && !d.drivers.some(x => x.id === c.driver)) throw new Error("Unknown driver.");
+        Object.keys(c).forEach(k => { if (k === "id" || k === "outAt" || k === "doneAt") return; if (k === "status") setStatus(st, c.status); else st[k] = c[k]; });
+      });
       save(); return adminLoad(b.day);
     }
     case "add": d.days[b.day].push(Object.assign(blank(), clean(b.stop || {}), { id: uid() })); save(); return adminLoad(b.day);
     case "delete": d.days[b.day] = d.days[b.day].filter(x => (b.ids || []).indexOf(x.id) < 0); save(); return adminLoad(b.day);
     case "setActive": if (!d.days[b.day]) throw new Error("Day not found."); s.activeDay = b.day; save(); return adminLoad(b.day);
-    case "deleteDay": delete d.days[b.day]; if (s.activeDay === b.day) s.activeDay = ""; save(); return adminLoad("");
+    case "deleteDay": delete d.days[b.day]; delete d.roster[b.day]; if (s.activeDay === b.day) s.activeDay = ""; save(); return adminLoad("");
+    case "saveDrivers": {
+      let maxId = Math.max(0, ...d.drivers.map(x => +x.id || 0));
+      (b.drivers || []).forEach(r => {
+        const name = String(r.name || "").trim().slice(0, 40), pass = String(r.passcode || "").trim().slice(0, 40), active = !(r.active === false || r.active === "0" || r.active === 0);
+        const ex = r.id != null && r.id !== "" ? d.drivers.find(x => x.id === String(r.id)) : null;
+        if (ex) { ex.name = name || ex.name; ex.passcode = pass; ex.active = active; }
+        else if (name) d.drivers.push({ id: String(++maxId), name, passcode: pass, active });
+      });
+      save(); return adminLoad(b.day);
+    }
+    case "setRoster": d.roster[b.day] = (b.ids || []).map(String).filter(id => d.drivers.some(x => x.id === id)); save(); return adminLoad(b.day);
     case "saveSettings": {
       const inc = b.settings || {};
-      if (Array.isArray(inc.driverNames)) s.driverNames = inc.driverNames.map((n, i) => String(n || "").trim() || "Driver " + (i + 1)).slice(0, 8);
       ["depotName", "depotAddress", "dayStart"].forEach(k => { if (inc[k] !== undefined) s[k] = String(inc[k]); });
       ["depotLat", "depotLng", "capacity", "defaultSvc", "hotSvc", "earlyMin", "lateMin", "traffic", "loadMin"].forEach(k => { if (inc[k] !== undefined && inc[k] !== "") { const v = Number(inc[k]); if (isNaN(v)) throw new Error("Bad number for " + k); s[k] = v; } });
-      const pcs = b.passcodes || {};
-      for (let n = 1; n <= 8; n++) { if (n > s.driverNames.length) { delete d.pass[n]; continue; } if (pcs[n] !== undefined) { const c = String(pcs[n]).trim(); if (c) d.pass[n] = c; else delete d.pass[n]; } }
-      if (b.adminPasscode) { if (String(b.adminPasscode).length < 4) throw new Error("Admin passcode must be at least 4 characters."); d.pass.admin = String(b.adminPasscode); }
+      if (b.adminPasscode) { if (String(b.adminPasscode).length < 4) throw new Error("Admin passcode must be at least 4 characters."); d.admin = String(b.adminPasscode); }
       save(); return adminLoad(b.day);
     }
   }
@@ -557,7 +593,7 @@ async function loadInfo() {
     const r = await api("info", { role: "public" }); S.info = r;
     $("driverSel").innerHTML = r.drivers.map(d => `<option value="${d.n}">${esc(d.name)}</option>`).join("");
     $("homeMsg").textContent = "";
-  } catch (e) { $("homeMsg").textContent = "Could not reach the server: " + e.message; }
+  } catch (e) { $("homeMsg").textContent = /out of date/.test(e.message) ? e.message : "Could not reach the server: " + e.message; }
 }
 $("btnAdmin").onclick = () => { $("driverForm").classList.add("hidden"); $("adminForm").classList.toggle("hidden"); $("adminPass").focus(); };
 $("btnDriver").onclick = () => { $("adminForm").classList.add("hidden"); $("driverForm").classList.toggle("hidden"); $("driverPass").focus(); };
@@ -569,7 +605,7 @@ $("adminForm").onsubmit = async e => {
 };
 $("driverForm").onsubmit = async e => {
   e.preventDefault(); $("homeMsg").textContent = "";
-  S.role = "driver"; S.driver = +$("driverSel").value; S.pass = $("driverPass").value.trim();
+  S.role = "driver"; S.driver = $("driverSel").value; S.pass = $("driverPass").value.trim();
   try { applyDriver(await api("login")); saveSession(); showDriver(); }
   catch (er) { S.role = null; $("homeMsg").textContent = er.message; }
 };
@@ -577,7 +613,7 @@ $("btnOut").onclick = $("drvOut").onclick = logout;
 
 /* ---------------------------------------------------------------- ADMIN */
 function applyAdmin(r) {
-  S.settings = r.settings; S.days = r.days; S.day = r.day; S.stops = r.stops; S.passcodes = r.passcodes;
+  S.settings = r.settings; S.days = r.days; S.day = r.day; S.stops = r.stops; S.drivers = r.drivers; S.roster = r.roster;
 }
 function showAdmin() {
   $("home").classList.add("hidden"); $("driver").classList.add("hidden"); $("admin").classList.remove("hidden");
@@ -610,8 +646,14 @@ function renderAdminBody() {
   killMap();
   ({ stops: renderStops, schedule: renderSchedule, map: renderAdminMap, settings: renderSettings }[S.tab])();
 }
-const dName = n => (S.settings.driverNames[n - 1] || "Driver " + n);
-const dColor = n => COLORS[(n - 1) % COLORS.length];
+const drvById = id => S.drivers.find(d => d.id === String(id));
+const dName = id => { const d = drvById(id); return d ? d.name : "Driver " + id; };
+const dColor = id => { const i = S.drivers.findIndex(d => d.id === String(id)); return COLORS[(i < 0 ? 0 : i) % COLORS.length]; };   // stable per person
+const rosterDrivers = () => S.drivers.filter(d => S.roster.includes(d.id) && d.active);          // working this day (and still active)
+/* drivers to list in filters/schedule/map: today's roster plus anyone who still has a stop assigned today */
+const dayDrivers = () => S.drivers.filter(d => S.roster.includes(d.id) || S.stops.some(s => String(s.driver) === d.id));
+const driverOpts = (list, sel) => list.map(d => `<option value="${d.id}" ${String(sel) === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+const pickDrivers = cur => { const l = rosterDrivers(); const c = cur && drvById(cur); if (c && !l.includes(c)) l.push(c); return l; };   // choices for one stop
 const lateOf = s => { const e = toMin(s.eta), t = toMin(s.time); return (isNaN(e) || isNaN(t)) ? 0 : Math.round(e - t); };
 
 /* ---- stops tab ---- */
@@ -635,14 +677,15 @@ function renderStops() {
   const dels = S.stops.filter(isDel), pk = S.stops.length - dels.length;
   const unassigned = dels.filter(s => !s.driver).length, noLoc = dels.filter(s => !hasXY(s)).length;
   const needRoute = dels.filter(s => s.driver && !s.run).length;
-  const f = S.f, nd = S.settings.driverNames.length;
+  const f = S.f;
+  const offRoster = dels.filter(s => s.driver && !S.roster.includes(String(s.driver))).length;
   const list = filteredStops();
   let rows = "", lastTown = null;
   list.forEach(s => {
     if (f.sort === "town" && townOf(s) !== lastTown) { lastTown = townOf(s); rows += `<tr class="grp"><td colspan="11">${esc(lastTown || "(no town)")}</td></tr>`; }
     const del = isDel(s), late = del && s.eta && lateOf(s) > S.settings.lateMin;
     const cls = [(del && !hasXY(s)) ? "warn" : "", late ? "late" : "", s.status === "delivered" ? "done" : ""].join(" ");
-    const drvSel = del ? `<select data-act="drv" data-id="${s.id}" style="max-width:110px"><option value="">—</option>${S.settings.driverNames.map((n, i) => `<option value="${i + 1}" ${String(s.driver) === String(i + 1) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>${s.driver ? ` <button data-act="lock" data-id="${s.id}" title="Locked stops stay with this driver when auto-assigning" style="padding:2px 6px">${s.locked ? "🔒" : "🔓"}</button>` : ""}` : "<small>pickup</small>";
+    const drvSel = del ? `<select data-act="drv" data-id="${s.id}" style="max-width:110px"><option value="">—</option>${driverOpts(pickDrivers(s.driver), s.driver)}</select>${s.driver ? ` <button data-act="lock" data-id="${s.id}" title="Locked stops stay with this driver when auto-assigning" style="padding:2px 6px">${s.locked ? "🔒" : "🔓"}</button>` : ""}` : "<small>pickup</small>";
     const pay = (s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}">${esc(s.prepaid)}</span> ` : "") + (s.tip ? `<span class="badge tip">tip ${esc(s.tip)}</span>` : "");
     rows += `<tr class="${cls}"><td><b>${fmt12(s.time)}</b></td><td>${esc(s.invoice)}</td>
       <td>${esc(s.customer)}<br><small>${esc(s.phone)}</small></td>
@@ -664,12 +707,14 @@ function renderStops() {
     </div>
     ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one.</div>'}
     <div class="sum"><span><b>${dels.length}</b> deliveries</span><span><b>${pk}</b> pickups</span><span><b>${unassigned}</b> unassigned</span><span><b>${noLoc}</b> not located</span><span><b>${dels.filter(s => s.status === "delivered").length}</b> delivered</span></div>
+    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
+    ${offRoster ? `<div class="notice">${offRoster} stop(s) are assigned to a driver who is no longer on this day's list. Re-assign them or add that driver back.</div>` : ""}
     ${needRoute ? `<div class="notice">${needRoute} stop(s) were assigned by hand and have no run/ETA yet. Click <b>Auto-assign drivers</b> and choose "keep each stop on its current driver" to build the routes.</div>` : ""}
     <div class="bar noprint">
       <label style="margin:0">Sort</label>
       <select id="fSort"><option value="time">Time</option><option value="town">Town</option><option value="driver">Driver / run</option><option value="customer">Customer</option></select>
       <select id="fType"><option value="all">All stops</option><option value="delivery">Deliveries</option><option value="pickup">Pickups</option></select>
-      <select id="fDrv"><option value="all">All drivers</option><option value="none">Unassigned</option>${S.settings.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select>
+      <select id="fDrv"><option value="all">All drivers</option><option value="none">Unassigned</option>${driverOpts(dayDrivers(), "")}</select>
       <input id="fQ" placeholder="Search…" value="${esc(f.q)}">
       <span style="color:var(--mut)">${list.length} shown</span>
     </div>
@@ -694,6 +739,7 @@ function adminClick(e) {
   else if (a === "edit") openStopModal(S.stops.find(s => s.id === id));
   else if (a === "geo") guard(() => geocodeStops(S.stops.filter(s => isDel(s) && !hasXY(s) && s.address)));
   else if (a === "assign") openAssign();
+  else if (a === "roster") openRoster();
   else if (a === "clear") { if (confirm("Clear all driver assignments for this day?")) patchStops(S.stops.filter(isDel).map(s => ({ id: s.id, patch: { driver: "", run: "", seq: "", eta: "", depart: "", locked: "" } }))); }
   else if (a === "lock") { const s = S.stops.find(x => x.id === id); patchStops([{ id, patch: { locked: s.locked ? "" : "1" } }]); }
 }
@@ -704,11 +750,30 @@ function patchStops(patches) {
   });
 }
 
+/* ---- who is working this day ---- */
+function rosterChecks(ids) {
+  const act = S.drivers.filter(d => d.active || ids.includes(d.id));
+  if (!act.length) return '<p class="notice">No drivers yet. Add them under Settings first.</p>';
+  return `<div class="checks">${act.map(d => `<label><input type="checkbox" data-rid="${d.id}" ${ids.includes(d.id) ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label>`).join("")}</div>`;
+}
+const checkedRoster = root => [...root.querySelectorAll("[data-rid]:checked")].map(i => i.dataset.rid);
+function openRoster() {
+  openModal(`<h3>Drivers working ${esc(S.day)}</h3>
+    ${rosterChecks(S.roster)}
+    <p style="color:var(--mut);font-size:13px">Need someone new? Add them under <b>Settings &gt; Drivers</b>, then tick them here. Auto-assign uses only the ticked drivers.</p>
+    <div class="foot"><button id="rCancel">Cancel</button><button class="pri" id="rSave">Save</button></div>`);
+  $("rCancel").onclick = closeModal;
+  $("rSave").onclick = () => guard(async () => {
+    const ids = checkedRoster($("modalRoot"));
+    closeModal(); applyAdmin(await api("setRoster", { day: S.day, ids })); renderAdmin(); toast(ids.length + " driver" + (ids.length === 1 ? "" : "s") + " working " + S.day);
+  });
+}
+
 /* ---- auto assign ---- */
 function openAssign() {
   const anyLocked = S.stops.some(s => s.locked && s.driver), anyDrv = S.stops.some(s => isDel(s) && s.driver);
   const m = openModal(`<h3>Auto-assign drivers</h3>
-    <p>Splits the deliveries among <b>${S.settings.driverNames.length}</b> drivers, up to <b>${S.settings.capacity}</b> orders per run, using real drive times (OSRM × ${S.settings.traffic} traffic factor), a ${S.settings.earlyMin} min early / ${S.settings.lateMin} min late window, and ${S.settings.loadMin} min to reload between runs.</p>
+    <p>Splits the deliveries among the <b>${rosterDrivers().length}</b> drivers working this day (${esc(rosterDrivers().map(d => d.name).join(", ") || "none chosen")}), up to <b>${S.settings.capacity}</b> orders per run, using real drive times (OSRM × ${S.settings.traffic} traffic factor), a ${S.settings.earlyMin} min early / ${S.settings.lateMin} min late window, and ${S.settings.loadMin} min to reload between runs.</p>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="aLocked" ${anyLocked ? "checked" : ""} style="width:auto"> Keep stops I assigned by hand (🔒) on their driver</label>
     <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="aKeep" style="width:auto" ${anyDrv ? "" : "disabled"}> Only rebuild runs/order - keep <b>every</b> stop on its current driver</label>
     <div class="foot"><button id="aCancel">Cancel</button><button class="pri" id="aGo">Run</button></div>`);
@@ -716,7 +781,8 @@ function openAssign() {
   $("aGo").onclick = () => { const o = { locked: $("aLocked").checked, keep: $("aKeep").checked }; closeModal(); guard(() => runAssign(o)); };
 }
 async function runAssign(o) {
-  const st = S.settings, nd = st.driverNames.length;
+  const st = S.settings, team = rosterDrivers(), nd = team.length;
+  if (!nd) throw new Error("No drivers are chosen for this day. Click 'Edit drivers for this day' first.");
   const cand = S.stops.filter(s => isDel(s) && hasXY(s) && !isNaN(toMin(s.time)));
   const skipped = S.stops.filter(s => isDel(s) && !cand.includes(s));
   if (!cand.length) throw new Error("No deliveries with a location and time.");
@@ -728,10 +794,10 @@ async function runAssign(o) {
     const cfg = { nDrivers: nd, capacity: +st.capacity, early: +st.earlyMin, late: +st.lateMin, load: +st.loadMin, dayStart: st.dayStart };
     const inp = cand.map(s => ({
       time: s.time, svc: +s.svc || (/hot/i.test(s.food) ? +st.hotSvc : +st.defaultSvc),
-      fixed: (s.driver && +s.driver <= nd && (o.keep || (o.locked && s.locked))) ? +s.driver - 1 : -1
+      fixed: (o.keep || (o.locked && s.locked)) ? team.findIndex(d => d.id === String(s.driver)) : -1   // -1 = free to move
     }));
     const res = solve(inp, D, cfg);
-    const patches = cand.map((s, i) => ({ id: s.id, patch: { driver: res[i].d, run: res[i].run, seq: res[i].seq, depart: res[i].dep, eta: res[i].eta, svc: inp[i].svc, status: s.status && s.driver != res[i].d ? "" : undefined } }));
+    const patches = cand.map((s, i) => { const id = team[res[i].d - 1].id; return { id: s.id, patch: { driver: id, run: res[i].run, seq: res[i].seq, depart: res[i].dep, eta: res[i].eta, svc: inp[i].svc, status: s.status && String(s.driver) !== id ? "" : undefined } }; });
     patches.forEach(p => { if (p.patch.status === undefined) delete p.patch.status; });
     skipped.forEach(s => patches.push({ id: s.id, patch: { driver: "", run: "", seq: "", eta: "", depart: "" } }));
     const r = await api("update", { day: S.day, patches }); S.stops = r.stops;
@@ -743,11 +809,12 @@ async function runAssign(o) {
 
 /* ---- schedule tab ---- */
 function renderSchedule() {
-  const dels = S.stops.filter(isDel), nd = S.settings.driverNames.length;
+  const dels = S.stops.filter(isDel);
   const nDone = dels.filter(s => s.status === "delivered").length, nOut = dels.filter(s => s.status === "out").length;
   let html = `<div class="bar noprint"><button onclick="window.print()">Print</button><span class="sum" style="margin:0 0 0 8px"><span><b>${nDone}</b> of ${dels.length} delivered</span><span><b>${nOut}</b> out now</span><span><b>${dels.length - nDone - nOut}</b> waiting</span></span></div><div class="cols">`;
-  for (let n = 1; n <= nd; n++) {
-    const mine = dels.filter(s => String(s.driver) === String(n)).sort((a, b) => (+a.run || 99) - (+b.run || 99) || (+a.seq || 99) - (+b.seq || 99));
+  for (const drv of dayDrivers()) {
+    const n = drv.id;
+    const mine = dels.filter(s => String(s.driver) === n).sort((a, b) => (+a.run || 99) - (+b.run || 99) || (+a.seq || 99) - (+b.seq || 99));
     const runs = {}; mine.forEach(s => (runs[s.run || "?"] = runs[s.run || "?"] || []).push(s));
     const dDone = mine.filter(s => s.status === "delivered").length, dOut = mine.filter(s => s.status === "out").length;
     html += `<div class="card"><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}${mine.length ? ` · ${dDone} delivered${dOut ? ` · ${dOut} out` : ""}` : ""}</small></h3>`;
@@ -801,10 +868,10 @@ function renderAdminMap() {
   const runOpts = /^\d+$/.test(S.mapDriver) ? [...new Set(S.stops.filter(s => isDel(s) && String(s.driver) === S.mapDriver && s.run).map(s => +s.run))].sort((a, b) => a - b) : [];
   if (!runOpts.map(String).includes(S.mapRun)) S.mapRun = "all";
   $("adminBody").innerHTML = `<div class="bar">
-    <select id="mDrv"><option value="all">All stops</option><option value="none">Unassigned only</option>${st.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select>
+    <select id="mDrv"><option value="all">All stops</option><option value="none">Unassigned only</option>${driverOpts(dayDrivers(), "")}</select>
     ${runOpts.length ? `<select id="mRun"><option value="all">All runs</option>${runOpts.map(r => `<option value="${r}">Run ${runLbl(r)}</option>`).join("")}</select>` : ""}
     <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:14px;color:var(--ink)"><input type="checkbox" id="mRoutes" style="width:auto" ${S.mapRoutes ? "checked" : ""}> Show routes</label>
-    <span class="legend">${st.driverNames.map((n, i) => `<span><span class="dot" style="background:${dColor(i + 1)}"></span>${esc(n)}</span>`).join("")}<span><span class="dot" style="background:#6b7280"></span>Unassigned</span></span></div><div id="map"></div>`;
+    <span class="legend">${dayDrivers().map(d => `<span><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}</span>`).join("")}<span><span class="dot" style="background:#6b7280"></span>Unassigned</span></span></div><div id="map"></div>`;
   $("mDrv").value = S.mapDriver;
   $("mDrv").onchange = e => { S.mapDriver = e.target.value; S.mapRun = "all"; renderAdminBody(); };
   if ($("mRun")) { $("mRun").value = S.mapRun; $("mRun").onchange = e => { S.mapRun = e.target.value; renderAdminBody(); }; }
@@ -842,7 +909,7 @@ function openStopModal(s) {
       <div><label>Prepaid / collect</label><input id="ePaid" list="paidList" value="${esc(s.prepaid)}"><datalist id="paidList"><option>Paid</option><option>Collect</option></datalist></div>
       <div><label>Advance tip</label><input id="eTip" value="${esc(s.tip)}"></div>
       <div><label>Minutes at stop</label><input id="eSvc" type="number" min="0" placeholder="${st.defaultSvc}" value="${esc(s.svc)}"></div></div>
-    <div class="row"><div><label>Driver</label><select id="eDrv"><option value="">Unassigned</option>${st.driverNames.map((n, i) => `<option value="${i + 1}">${esc(n)}</option>`).join("")}</select></div>
+    <div class="row"><div><label>Driver</label><select id="eDrv"><option value="">Unassigned</option>${driverOpts(pickDrivers(s.driver), "")}</select></div>
       <div><label>Status</label><select id="eStatus"><option value="">Pending</option><option value="out">Out</option><option value="delivered">Delivered</option></select></div></div>
     <label>Notes</label><textarea id="eNotes" rows="2">${esc(s.notes)}</textarea>
     <div class="foot">${isNew ? "" : '<button class="danger" id="eDel" style="margin-right:auto">Delete</button>'}<button id="eCancel">Cancel</button><button class="pri" id="eSave">Save</button></div>`);
@@ -924,6 +991,7 @@ function openImport() {
     const rows = parseCSV(await f.text()); if (rows.length < 2) { $("iBody").innerHTML = '<p class="notice">That file has no data rows.</p>'; return; }
     const headers = rows[0].map(h => String(h).trim()), data = rows.slice(1);
     let map = guessMapping(headers);
+    let chosen = (S.day && S.roster.length) ? S.roster.filter(id => (drvById(id) || {}).active) : S.drivers.filter(d => d.active).map(d => d.id);   // pre-ticked: the last day's drivers
     const draw = () => {
       const all = buildStops(data, map), stops = all.filter(isDel), skipped = all.length - stops.length;   // pickups are not imported
       $("iBody").innerHTML = `
@@ -931,19 +999,24 @@ function openImport() {
         <p style="margin:10px 0 2px"><b>${stops.length}</b> deliveries will be imported${skipped ? ` (<b>${skipped}</b> pickup${skipped === 1 ? "" : "s"} skipped)` : ""}. Check the column matching:</p>
         <div class="grid2">${IMPORT_FIELDS.map(([k, label]) => `<div><label>${label}</label><select data-k="${k}"><option value="-1">(none)</option>${headers.map((h, i) => `<option value="${i}" ${map[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
         <div class="tblwrap" style="margin-top:10px;max-height:220px"><table><thead><tr><th>Time</th><th>Type</th><th>Invoice</th><th>Customer</th><th>Address</th><th>Food</th><th>Pay</th><th>Tip</th></tr></thead><tbody>${stops.slice(0, 8).map(s => `<tr><td>${s.time ? fmt12(s.time) : '<span style="color:var(--bad)">?</span>'}</td><td>${s.type}</td><td>${esc(s.invoice)}</td><td>${esc(s.customer)}</td><td>${esc(s.address)}</td><td>${esc(s.food)}</td><td>${esc(s.prepaid)}</td><td>${esc(s.tip)}</td></tr>`).join("")}</tbody></table></div>
+        <p style="margin:12px 0 0"><b>Drivers working this day</b> <small style="color:var(--mut)">(pre-ticked from ${S.day ? esc(S.day) : "your active drivers"}; change anytime later)</small></p>
+        ${rosterChecks(chosen)}
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iGeo" checked style="width:auto"> Locate addresses on the map after importing (about 1 second each)</label>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iActive" ${S.days.length ? "" : "checked disabled"} style="width:auto"> Make this the active day (what drivers see)</label>
         <div class="foot"><button id="iCancel">Cancel</button><button class="pri" id="iGo">Import ${stops.length} stops</button></div>`;
       document.querySelectorAll("#iBody select[data-k]").forEach(sel => sel.onchange = () => { map[sel.dataset.k] = +sel.value; draw(); });
+      document.querySelectorAll("#iBody [data-rid]").forEach(c => c.onchange = () => { chosen = checkedRoster($("iBody")); });
       $("iCancel").onclick = closeModal;
       $("iGo").onclick = () => guard(async () => {
         const name = $("iName").value.trim(); if (!name) throw new Error("Enter a sheet name.");
+        const roster = checkedRoster($("iBody"));
+        if (!roster.length && !confirm("No drivers are ticked for this day. Import anyway? (You can choose them afterwards.)")) return;
         let replace = false;
         if (S.days.includes(name)) { if (!confirm('A day named "' + name + '" already exists. Replace its stops with this file?')) return; replace = true; }
         const geo = $("iGeo").checked, makeActive = $("iActive").checked;
         closeModal();
         busyStart("Importing…");
-        try { applyAdmin(await api("import", { sheet: name, stops, replace, makeActive })); } finally { busyEnd(); }
+        try { applyAdmin(await api("import", { sheet: name, stops, replace, makeActive, roster })); } finally { busyEnd(); }
         S.tab = "stops"; renderAdmin(); toast("Imported " + stops.length + " stops into " + S.day);
         const missing = S.stops.filter(s => isDel(s) && !hasXY(s) && s.address);
         if (geo && missing.length) await geocodeStops(missing);
@@ -955,11 +1028,13 @@ function openImport() {
 
 /* ---- settings ---- */
 function renderSettings() {
-  const st = S.settings, names = st.driverNames;
+  const st = S.settings;
+  const drvRow = d => `<div class="drow" data-row><span class="dot" style="background:${d.id ? dColor(d.id) : "#9ca3af"};width:16px;height:16px"></span><input data-did="${esc(d.id)}" data-f="name" value="${esc(d.name)}" placeholder="Driver name"><input data-f="passcode" value="${esc(d.passcode)}" placeholder="passcode (blank = can't log in)" autocomplete="off"><label style="display:flex;gap:4px;align-items:center;margin:0;font-size:13px;color:var(--ink)"><input type="checkbox" data-f="active" ${d.active ? "checked" : ""} style="width:auto"> Active</label></div>`;
   $("adminBody").innerHTML = `
     <h3 style="margin-top:0">Drivers</h3>
-    <div id="drvRows">${names.map((n, i) => `<div class="drow"><span class="dot" style="background:${dColor(i + 1)};width:16px;height:16px"></span><input data-nm="${i}" value="${esc(n)}"><input data-pc="${i + 1}" value="${esc(S.passcodes[i + 1] || "")}" placeholder="passcode (blank = can't log in)"></div>`).join("")}</div>
-    <div class="bar"><button id="sAdd" ${names.length >= 8 ? "disabled" : ""}>+ Add driver</button><button id="sRem" ${names.length <= 1 ? "disabled" : ""}>Remove last driver</button></div>
+    <p style="margin:0 0 8px;color:var(--mut);font-size:13px">Everyone who ever drives for you. Choose who works each day with <b>Edit drivers for this day</b> on the Stops tab or when importing. Untick <b>Active</b> instead of deleting (old days keep their names).</p>
+    <div id="drvRows">${S.drivers.map(drvRow).join("")}</div>
+    <div class="bar"><button id="sAdd">+ Add driver</button></div>
     <h3>Store (start / return point)</h3>
     <div class="row"><div style="flex:2"><label>Name</label><input id="sDepotName" value="${esc(st.depotName)}"></div><div style="flex:3"><label>Address</label><input id="sDepotAddr" value="${esc(st.depotAddress)}"></div></div>
     <div class="row"><div><label>Lat</label><input id="sLat" value="${esc(st.depotLat)}"></div><div><label>Lng</label><input id="sLng" value="${esc(st.depotLng)}"></div><div style="align-self:flex-end"><button id="sLocate">Locate address</button></div></div>
@@ -978,21 +1053,25 @@ function renderSettings() {
     <div class="row"><div><label>New admin passcode (leave blank to keep current)</label><input id="sAdminPass" autocomplete="off"></div></div>
     <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
     <p style="color:var(--mut);font-size:13px">Existing stops keep the "minutes at stop" they were imported with; new settings apply to future imports. Edit a stop to change its own time.</p>`;
-  const readNames = () => [...document.querySelectorAll("[data-nm]")].map(i => i.value);
-  const readPass = () => { const o = {}; document.querySelectorAll("[data-pc]").forEach(i => o[i.dataset.pc] = i.value); return o; };
-  $("sAdd").onclick = () => { const n = readNames(), p = readPass(); n.push("Driver " + (n.length + 1)); st.driverNames = n; Object.keys(p).forEach(k => S.passcodes[k] = p[k]); renderSettings(); };
-  $("sRem").onclick = () => { const n = readNames(), p = readPass(); n.pop(); delete p[n.length + 1]; st.driverNames = n; Object.keys(p).forEach(k => S.passcodes[k] = p[k]); renderSettings(); };
+  const readDrivers = () => [...document.querySelectorAll("#drvRows [data-row]")].map(r => ({
+    id: r.querySelector('[data-f=name]').dataset.did, name: r.querySelector("[data-f=name]").value.trim(),
+    passcode: r.querySelector("[data-f=passcode]").value.trim(), active: r.querySelector("[data-f=active]").checked
+  }));
+  $("sAdd").onclick = () => { $("drvRows").insertAdjacentHTML("beforeend", drvRow({ id: "", name: "", passcode: "", active: true })); $("drvRows").lastElementChild.querySelector("[data-f=name]").focus(); };
   $("sLocate").onclick = () => guard(async () => {
     const g = await geocode($("sDepotAddr").value.trim()); if (!g) throw new Error("Address not found. Include the street number, town and ZIP, or enter lat/lng by hand.");
     $("sLat").value = g.lat; $("sLng").value = g.lng; toast("Located: " + g.lat + ", " + g.lng);
   });
   $("sSave").onclick = () => guard(async () => {
     const settings = {
-      driverNames: readNames(), depotName: $("sDepotName").value, depotAddress: $("sDepotAddr").value, depotLat: $("sLat").value, depotLng: $("sLng").value,
+      depotName: $("sDepotName").value, depotAddress: $("sDepotAddr").value, depotLat: $("sLat").value, depotLng: $("sLng").value,
       capacity: $("sCap").value, defaultSvc: $("sSvc").value, hotSvc: $("sHot").value, earlyMin: $("sEarly").value, lateMin: $("sLate").value,
       traffic: $("sTraffic").value, loadMin: $("sLoad").value, dayStart: $("sStart").value
     };
-    applyAdmin(await api("saveSettings", { day: S.day, settings, passcodes: readPass(), adminPasscode: $("sAdminPass").value.trim() || undefined }));
+    const drivers = readDrivers().filter(d => d.id || d.name);
+    if (drivers.some(d => d.id && !d.name)) throw new Error("A driver needs a name.");
+    applyAdmin(await api("saveDrivers", { day: S.day, drivers }));
+    applyAdmin(await api("saveSettings", { day: S.day, settings, adminPasscode: $("sAdminPass").value.trim() || undefined }));
     if ($("sAdminPass").value.trim()) { S.pass = $("sAdminPass").value.trim(); saveSession(); }
     renderAdmin(); toast("Settings saved");
   });

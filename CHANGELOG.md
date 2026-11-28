@@ -4,6 +4,18 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.5 - 2026-11-27
+- **Drivers are now people with their own list, and each day has its own roster.** New **Drivers** tab in the Sheet
+  (Driver ID, Name, Passcode, Active, plus a "Day: <name>" column per day). Renaming a driver updates every day;
+  who works a day is chosen per day and never changes other days.
+- Admin: Settings > Drivers (add / rename / passcode / Active). **Edit drivers for this day** on the Stops tab.
+  The import dialog has a driver checklist, pre-ticked from the last day's drivers.
+- Auto-assign uses only the drivers working that day; the home-page driver list shows only the active day's drivers.
+- Stops now save a stable driver ID (existing 1-5 keep working).
+- **`Code.gs` changed (API version 2): deploy a new version.** The first request after deploying creates the Drivers tab
+  from your existing driver names and passcodes, ticks them for every existing day, and removes the old
+  `DRIVER_n_PASSCODE` script properties. The page shows a clear message if it ever meets an older script.
+
 ## v1.4 - 2026-11-27
 - Admin map: choosing a single driver adds a second dropdown (All runs / Run A / Run B / ...). Pins and the
   "Show routes" lines follow both dropdowns, so you can view one driver's single run.
