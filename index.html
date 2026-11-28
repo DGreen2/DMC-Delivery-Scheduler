@@ -178,7 +178,7 @@ td.addr small,td small{color:var(--mut)}
    Leave blank to run in DEMO MODE (fake backend that lives in this browser).
    ===================================================================== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
-const APP_VERSION = "v1.0";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.1";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -857,7 +857,7 @@ function openStopModal(s) {
 
 /* ---- import ---- */
 const IMPORT_FIELDS = [
-  ["invoice", "Invoice #", /invoice|inv\b|inv#|order|ref|ticket|#/i], ["time", "Time", /time/i], ["type", "Delivery / Pickup", /deliver|pick|type|method/i],
+  ["invoice", "Invoice #", /invoice|inv\b|inv#|order|ref|ticket|#/i], ["time", "Time", /time/i], ["type", "Delivery / Pickup", /deliver|pick|type|method|del\/pu|\bdel\b|\bpu\b/i],
   ["address", "Address", /address|addr|street|location/i], ["city", "City (optional)", /city|town/i], ["state", "State (optional)", /^state|\bst\b/i], ["zip", "ZIP (optional)", /zip|postal/i],
   ["phone", "Phone", /phone|tel|mobile|cell/i], ["tip", "Advance tip", /tip|gratuity/i], ["prepaid", "Prepaid / balance", /paid|payment|balance|due/i],
   ["food", "Hot / Cold", /hot|cold|food|temp/i], ["notes", "Notes", /note|instruction|comment|special/i], ["customer", "Customer name", /customer|name|client/i]
@@ -873,6 +873,7 @@ function guessMapping(headers) {
 function normPaid(v) {
   v = String(v || "").trim(); if (!v) return "";
   if (/^(y|yes|true|1|paid|prepaid|pre-paid|pre paid)\b/i.test(v)) return "Paid";
+  if (/^collect\b/i.test(v) && v.length > 7) return v;   // keep "Collect $45.00"
   if (/^(n|no|false|0|unpaid|collect|due|cod)\b/i.test(v)) return "Collect";
   const num = parseFloat(v.replace(/[$,]/g, "")); if (!isNaN(num)) return num > 0 ? "Collect $" + num.toFixed(2) : "Paid";
   return v;
@@ -884,8 +885,11 @@ function buildStops(rows, map) {
   const st = S.settings;
   return rows.map(r => {
     let addr = get(r, "address"); const city = get(r, "city"), state = get(r, "state"), zip = get(r, "zip");
-    if (city && !addr.toLowerCase().includes(city.toLowerCase())) addr += ", " + city;
-    if (state && !/\b[A-Z]{2}\b/.test(addr.replace(/^.*?,/, "")) ) addr += ", " + state;
+    if (city && !addr.split(",").slice(1).some(p => p.trim().toLowerCase().startsWith(city.toLowerCase()))) addr += ", " + city;
+    if (addr) {   // default to NY when the export has no state
+      if (state && !new RegExp("\\b" + state + "\\b", "i").test(addr)) addr += ", " + state;
+      else if (!state && !/\b(NY|New York)\b/i.test(addr)) addr += ", NY";
+    }
     if (zip && !addr.includes(zip)) addr += " " + zip;
     const food = normFood(get(r, "food"));
     return {
