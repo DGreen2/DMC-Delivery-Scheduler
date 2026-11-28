@@ -178,7 +178,7 @@ td.addr small,td small{color:var(--mut)}
    Leave blank to run in DEMO MODE (fake backend that lives in this browser).
    ===================================================================== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
-const APP_VERSION = "v1.1";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.2";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -910,10 +910,10 @@ function openImport() {
     const headers = rows[0].map(h => String(h).trim()), data = rows.slice(1);
     let map = guessMapping(headers);
     const draw = () => {
-      const stops = buildStops(data, map);
+      const all = buildStops(data, map), stops = all.filter(isDel), skipped = all.length - stops.length;   // pickups are not imported
       $("iBody").innerHTML = `
         <div class="row"><div><label>Name for this day's sheet tab</label><input id="iName" value="${esc($("iName") ? $("iName").value : today)}"></div></div>
-        <p style="margin:10px 0 2px"><b>${stops.length}</b> stops found (${stops.filter(isDel).length} deliveries, ${stops.filter(s => !isDel(s)).length} pickups). Check the column matching:</p>
+        <p style="margin:10px 0 2px"><b>${stops.length}</b> deliveries will be imported${skipped ? ` (<b>${skipped}</b> pickup${skipped === 1 ? "" : "s"} skipped)` : ""}. Check the column matching:</p>
         <div class="grid2">${IMPORT_FIELDS.map(([k, label]) => `<div><label>${label}</label><select data-k="${k}"><option value="-1">(none)</option>${headers.map((h, i) => `<option value="${i}" ${map[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
         <div class="tblwrap" style="margin-top:10px;max-height:220px"><table><thead><tr><th>Time</th><th>Type</th><th>Invoice</th><th>Customer</th><th>Address</th><th>Food</th><th>Pay</th><th>Tip</th></tr></thead><tbody>${stops.slice(0, 8).map(s => `<tr><td>${s.time ? fmt12(s.time) : '<span style="color:var(--bad)">?</span>'}</td><td>${s.type}</td><td>${esc(s.invoice)}</td><td>${esc(s.customer)}</td><td>${esc(s.address)}</td><td>${esc(s.food)}</td><td>${esc(s.prepaid)}</td><td>${esc(s.tip)}</td></tr>`).join("")}</tbody></table></div>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iGeo" checked style="width:auto"> Locate addresses on the map after importing (about 1 second each)</label>

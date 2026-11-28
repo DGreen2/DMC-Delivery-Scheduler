@@ -4,6 +4,10 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.2 - 2026-11-27
+- Import: pickups in the CSV are skipped; only deliveries are imported. The import dialog shows how many were skipped.
+- `Code.gs` unchanged.
+
 ## v1.1 - 2026-11-27
 - Import: recognizes the real QuickBooks export headers (`Del/PU`, `Paid/Collect`, `Pre-tip`, separate `Town`).
 - Import: the town column is added to the address for geocoding (even when the street name contains the town name).
