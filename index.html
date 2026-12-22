@@ -37,6 +37,8 @@ label{display:block;font-size:12px;color:var(--mut);margin:8px 0 2px}
 .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);padding:10px 14px;position:sticky;top:0;z-index:50}
 .top h2{margin:0;font-size:17px;color:var(--brand)}
 .top .sp{flex:1}
+.fsb svg{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.fsb{padding:8px 10px}
 .tabs{display:flex;gap:4px;padding:8px 14px 0;flex-wrap:wrap}
 .tabs button{border-radius:8px 8px 0 0;border-bottom:none;background:#ece8e3}
 .tabs button.on{background:#fff;font-weight:600;color:var(--brand)}
@@ -118,6 +120,7 @@ h3.sh{margin:15px 0 0}
 
 <!-- HOME -->
 <section id="home" class="home">
+  <button class="fsb hidden" data-fs aria-label="Full screen" title="Full screen" style="position:absolute;top:10px;right:10px"></button>
   <h1>Delicious Moments Catering</h1>
   <p>Delivery Scheduler</p>
   <button class="big pri" id="btnAdmin">Admin Login</button>
@@ -147,6 +150,7 @@ h3.sh{margin:15px 0 0}
     <button id="btnMakeActive" class="hidden">Make active day</button>
     <span class="sp"></span>
     <button id="btnRefresh">Refresh</button>
+    <button class="fsb hidden" data-fs aria-label="Full screen" title="Full screen"></button>
     <button id="btnOut">Log out</button>
   </div>
   <div class="tabs" id="adminTabs">
@@ -165,6 +169,7 @@ h3.sh{margin:15px 0 0}
     <span id="drvDay" class="badge"></span>
     <span class="sp"></span>
     <button id="drvRefresh">Refresh</button>
+    <button class="fsb hidden" data-fs aria-label="Full screen" title="Full screen"></button>
     <button id="drvOut">Log out</button>
   </div>
   <div class="tabs" id="drvTabs">
@@ -590,6 +595,30 @@ function solve(stops, D, cfg) {
   });
   return result;
 }
+
+
+/* ---- full screen button (hides the phone's status bar, browser bars and navigation keys) ---- */
+const fsRoot = document.documentElement;
+const fsAvailable = () => !!(fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen);
+const inFS = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function updateFsBtn() {
+  const on = inFS();   // enter: corners point outward; exit: corners point inward
+  document.querySelectorAll("[data-fs]").forEach(b => {
+    b.classList.toggle("hidden", !fsAvailable());
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (on ? "M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5" : "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5") + '"/></svg>';
+    b.title = on ? "Exit full screen" : "Full screen"; b.setAttribute("aria-label", b.title);
+  });
+}
+function toggleFullscreen() {
+  try {
+    const p = inFS() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen).call(fsRoot);
+    if (p && p.catch) p.catch(() => toast("This browser would not go full screen."));
+  } catch (e) { toast("This browser would not go full screen."); }
+  setTimeout(updateFsBtn, 400);
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-fs]")) toggleFullscreen(); });
+document.addEventListener("fullscreenchange", updateFsBtn); document.addEventListener("webkitfullscreenchange", updateFsBtn);
+updateFsBtn();
 
 /* ---------------------------------------------------------------- session / home */
 function saveSession() { localStorage.setItem(SESSION_KEY,JSON.stringify({ role: S.role, driver: S.driver, pass: S.pass })); }
