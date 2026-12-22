@@ -719,7 +719,7 @@ function renderStops() {
     </div>
     ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one.</div>'}
     <div class="sum"><span><b>${dels.length}</b> deliveries</span><span><b>${pk}</b> pickups</span><span><b>${unassigned}</b> unassigned</span><span><b>${noLoc}</b> not located</span><span><b>${dels.filter(s => s.status === "delivered").length}</b> delivered</span></div>
-    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}${S.avail[d.id] ? " (" + availText(S.avail[d.id]) + ")" : ""}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
+    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}${S.avail[d.id] && !(S.avail[d.id].from === AVAIL_FROM && S.avail[d.id].to === AVAIL_TO) ? " (" + availText(S.avail[d.id]) + ")" : ""}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
     ${offRoster ? `<div class="notice">${offRoster} stop(s) are assigned to a driver who is no longer on this day's list. Re-assign them or add that driver back.</div>` : ""}
     ${needRoute ? `<div class="notice">${needRoute} stop(s) were assigned by hand and have no run/ETA yet. Click <b>Auto-assign drivers</b> and choose "keep each stop on its current driver" to build the routes.</div>` : ""}
     <div class="bar noprint">
@@ -763,19 +763,20 @@ function patchStops(patches) {
 }
 
 /* ---- who is working this day ---- */
+const AVAIL_FROM = "08:00", AVAIL_TO = "17:00";   // pre-filled when a driver is ticked
 function rosterChecks(ids, avail) {
   avail = avail || {};
   const act = S.drivers.filter(d => d.active || ids.includes(d.id));
   if (!act.length) return '<p class="notice">No drivers yet. Add them under Settings first.</p>';
-  return `<div class="rlist"><div class="rhead"><span></span><span>Available from</span><span>Until</span></div>${act.map(d => { const on = ids.includes(d.id), a = avail[d.id] || {}; return `<div class="rrow"><label><input type="checkbox" data-rid="${d.id}" ${on ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label><input type="time" data-af="${d.id}" value="${esc(a.from || "")}" ${on ? "" : "disabled"}><input type="time" data-at="${d.id}" value="${esc(a.to || "")}" ${on ? "" : "disabled"}></div>`; }).join("")}</div>`;
+  return `<div class="rlist"><div class="rhead"><span></span><span>Available from</span><span>Until</span></div>${act.map(d => { const on = ids.includes(d.id), a = on && !(avail[d.id] || {}).from && !(avail[d.id] || {}).to ? { from: AVAIL_FROM, to: AVAIL_TO } : (avail[d.id] || {}); return `<div class="rrow"><label><input type="checkbox" data-rid="${d.id}" ${on ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label><input type="time" data-af="${d.id}" value="${esc(a.from || "")}" ${on ? "" : "disabled"}><input type="time" data-at="${d.id}" value="${esc(a.to || "")}" ${on ? "" : "disabled"}></div>`; }).join("")}</div>`;
 }
 const checkedRoster = root => [...root.querySelectorAll("[data-rid]:checked")].map(i => i.dataset.rid);
 const checkedAvail = root => { const o = {}; checkedRoster(root).forEach(id => { const f = root.querySelector(`[data-af="${id}"]`).value, t = root.querySelector(`[data-at="${id}"]`).value; if (f || t) o[id] = { from: f, to: t }; }); return o; };
-const wireRoster = root => root.querySelectorAll("[data-rid]").forEach(c => c.addEventListener("change", () => root.querySelectorAll(`[data-af="${c.dataset.rid}"],[data-at="${c.dataset.rid}"]`).forEach(i => { i.disabled = !c.checked; })));
+const wireRoster = root => root.querySelectorAll("[data-rid]").forEach(c => c.addEventListener("change", () => root.querySelectorAll(`[data-af="${c.dataset.rid}"],[data-at="${c.dataset.rid}"]`).forEach(i => { i.disabled = !c.checked; i.value = c.checked ? (i.dataset.af ? AVAIL_FROM : AVAIL_TO) : ""; })));
 const availText = a => a && (a.from || a.to) ? (a.from && a.to ? fmt12(a.from) + "-" + fmt12(a.to) : a.from ? "from " + fmt12(a.from) : "until " + fmt12(a.to)) : "";
 function openRoster() {
   openModal(`<h3>Drivers working ${esc(S.day)}</h3>
-    <p style="margin:0;color:var(--mut);font-size:13px">Tick who works. Optionally set when each driver is available: auto-assign won't send them out before <b>from</b>, and wants them back at the store by <b>until</b>. Leave blank for all day.</p>
+    <p style="margin:0;color:var(--mut);font-size:13px">Tick who works. Optionally set when each driver is available: auto-assign won't send them out before <b>from</b>, and wants them back at the store by <b>until</b>. Clear a box to leave that side open.</p>
     ${rosterChecks(S.roster, S.avail)}
     <p style="color:var(--mut);font-size:13px">Need someone new? Add them under <b>Settings &gt; Drivers</b>, then tick them here.</p>
     <div class="foot"><button id="rCancel">Cancel</button><button class="pri" id="rSave">Save</button></div>`);
