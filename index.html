@@ -763,7 +763,7 @@ function patchStops(patches) {
 }
 
 /* ---- who is working this day ---- */
-const AVAIL_FROM = "08:00", AVAIL_TO = "17:00";   // pre-filled when a driver is ticked
+const AVAIL_FROM = "08:00", AVAIL_TO = "";   // pre-filled when a driver is ticked
 function rosterChecks(ids, avail) {
   avail = avail || {};
   const act = S.drivers.filter(d => d.active || ids.includes(d.id));
