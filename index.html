@@ -719,7 +719,7 @@ function renderStops() {
     </div>
     ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one.</div>'}
     <div class="sum"><span><b>${dels.length}</b> deliveries</span><span><b>${pk}</b> pickups</span><span><b>${unassigned}</b> unassigned</span><span><b>${noLoc}</b> not located</span><span><b>${dels.filter(s => s.status === "delivered").length}</b> delivered</span></div>
-    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}${S.avail[d.id] && !(S.avail[d.id].from === AVAIL_FROM && S.avail[d.id].to === AVAIL_TO) ? " (" + availText(S.avail[d.id]) + ")" : ""}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
+    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}${S.avail[d.id] ? " (" + availText(S.avail[d.id]) + ")" : ""}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
     ${offRoster ? `<div class="notice">${offRoster} stop(s) are assigned to a driver who is no longer on this day's list. Re-assign them or add that driver back.</div>` : ""}
     ${needRoute ? `<div class="notice">${needRoute} stop(s) were assigned by hand and have no run/ETA yet. Click <b>Auto-assign drivers</b> and choose "keep each stop on its current driver" to build the routes.</div>` : ""}
     <div class="bar noprint">
