@@ -27,6 +27,7 @@ a page that is newer than the script shows "The Google Sheet script is out of da
 - The **Drivers** tab in the Sheet is the master list (Driver ID, Name, Passcode, Active) with one `Day: <name>` column per
   delivery day marking who works that day. Edit it from the app (Settings > Drivers) or directly in the Sheet.
 - Untick **Active** instead of deleting a driver, so old days still show their name.
+- Each driver can have an availability window for the day (from / until) in the same dialog; auto-assign respects it. In the Sheet it is stored in that driver's `Day:` cell as `11:00-`, `-15:00` or `11:00-15:00` (`1` = all day).
 - Choose who works a day when importing (the list is pre-ticked from the last day) or later with
   **Edit drivers for this day** on the Stops tab. Auto-assign and the home-page driver list use only those drivers.
 

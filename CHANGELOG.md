@@ -4,6 +4,15 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.6 - 2026-12-22
+- **Driver availability.** In **Edit drivers for this day** (and the import dialog) each ticked driver now has optional
+  **Available from** and **Until** times. Auto-assign won't send a driver out before their "from" time and wants them
+  back at the store by their "until" time; blank means all day.
+- The driver badges on the Stops tab show the window, e.g. "Driver 2 (from 11:00 AM)".
+- **`Code.gs` changed (API version 3): deploy a new version.** No new columns: the existing `Day: <name>` cell for a driver holds
+  `1` (all day) or a range like `11:00-` / `11:00-15:00` / `-15:00`, so old days keep working. The page shows
+  "The Google Sheet script is out of date" until the new script is deployed.
+
 ## v1.5.2 - 2026-11-27
 - Settings: tighter spacing under the Store, Scheduling and Admin passcode headings.
 - `Code.gs` unchanged.

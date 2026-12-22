@@ -19,7 +19,7 @@
  * and then removes the old DRIVER_n_PASSCODE properties.
  */
 
-const API_VERSION = 2;
+const API_VERSION = 3;
 const DRIVERS_SHEET = 'Drivers';
 const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
 const DAY_PREFIX = 'Day: ';
@@ -187,7 +187,7 @@ function readDrivers_() {
     if (row[0] === '' && row[1] === '') continue;
     if (row[0] === '') { row[0] = ++maxId; dirty = true; sh.getRange(r + 1, 1).setNumberFormat('@').setValue(String(row[0])); }  // rows typed into the Sheet
     const days = {};
-    Object.keys(dayCols).forEach(function (d) { if (isOn_(row[dayCols[d] - 1])) days[d] = true; });
+    Object.keys(dayCols).forEach(function (d) { if (isOn_(row[dayCols[d] - 1])) days[d] = String(row[dayCols[d] - 1] === true ? '1' : row[dayCols[d] - 1]).trim(); });
     drivers.push({
       id: String(row[0]), name: String(row[1] === '' ? 'Driver ' + row[0] : row[1]), passcode: String(row[2] === null ? '' : row[2]).trim(),
       active: isActive_(row[3]), row: r + 1, days: days
@@ -200,8 +200,28 @@ function rosterFor_(rd, day) {
   return rd.drivers.filter(function (d) { return d.days[day]; }).map(function (d) { return d.id; });
 }
 
+// A roster cell is "1" (works all day) or a time range such as "11:00-17:00", "11:00-" or "-15:00".
+function normTime_(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
+  if (!m) return '';
+  const h = +m[1], mi = +m[2];
+  return (h > 23 || mi > 59) ? '' : (h < 10 ? '0' : '') + h + ':' + m[2];
+}
+function parseAvail_(cell) {
+  const m = /^(\d{1,2}:\d{2})?\s*-\s*(\d{1,2}:\d{2})?$/.exec(String(cell || '').trim());
+  if (!m) return null;
+  const from = normTime_(m[1]), to = normTime_(m[2]);
+  return (from || to) ? { from: from, to: to } : null;
+}
+function availFor_(rd, day) {
+  const out = {};
+  rd.drivers.forEach(function (d) { const a = d.days[day] ? parseAvail_(d.days[day]) : null; if (a) out[d.id] = a; });
+  return out;
+}
+
 // Writes the "Day: <name>" column: 1 for each driver id in ids.
-function writeRoster_(sh, day, ids) {
+function writeRoster_(sh, day, ids, avail) {
+  avail = avail || {};
   const last = sh.getLastRow(), lastCol = Math.max(sh.getLastColumn(), DRIVER_HEADERS.length);
   const header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
   let col = 0;
@@ -214,7 +234,12 @@ function writeRoster_(sh, day, ids) {
   const idVals = sh.getRange(2, 1, last - 1, 1).getValues();
   const range = sh.getRange(2, col, last - 1, 1);
   range.setNumberFormat('@');
-  range.setValues(idVals.map(function (r) { return [ids.indexOf(String(r[0])) >= 0 ? '1' : '']; }));
+  range.setValues(idVals.map(function (r) {
+    const id = String(r[0]);
+    if (ids.indexOf(id) < 0) return [''];
+    const a = avail[id] || {}, from = normTime_(a.from), to = normTime_(a.to);
+    return [(from || to) ? from + '-' + to : '1'];
+  }));
 }
 
 function deleteRosterCol_(day) {
@@ -285,7 +310,7 @@ function admin_(req) {
       const ids = Array.isArray(req.roster)
         ? req.roster.map(String).filter(function (id) { return known[id]; })
         : rd.drivers.filter(function (d) { return d.active; }).map(function (d) { return d.id; });
-      writeRoster_(rd.sh, name, ids);
+      writeRoster_(rd.sh, name, ids, req.avail);
       if (!s.activeDay || req.makeActive) { s.activeDay = name; saveSettings_(s); }
       return adminLoad_(name);
     }
@@ -354,7 +379,7 @@ function admin_(req) {
       const rd = readDrivers_();
       const known = {};
       rd.drivers.forEach(function (d) { known[d.id] = true; });
-      writeRoster_(rd.sh, safeName_(req.day), (req.ids || []).map(String).filter(function (id) { return known[id]; }));
+      writeRoster_(rd.sh, safeName_(req.day), (req.ids || []).map(String).filter(function (id) { return known[id]; }), req.avail);
       return adminLoad_(req.day);
     }
 
@@ -392,7 +417,7 @@ function adminLoad_(day) {
   const rd = readDrivers_();
   return {
     ok: true, role: 'admin', apiVersion: API_VERSION, settings: s, days: days, day: day,
-    drivers: publicDrivers_(rd), roster: day ? rosterFor_(rd, day) : [],
+    drivers: publicDrivers_(rd), roster: day ? rosterFor_(rd, day) : [], avail: day ? availFor_(rd, day) : {},
     stops: day ? readStops_(daySheet_(day)) : []
   };
 }

@@ -83,6 +83,7 @@ h3.sh{margin:15px 0 0}
 .srow input{width:100%;box-sizing:border-box}
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px}
 .drow{display:grid;grid-template-columns:20px 1fr 1fr 80px;gap:8px;align-items:center;margin-bottom:6px}
+.rlist{margin:8px 0}.rhead,.rrow{display:grid;grid-template-columns:minmax(120px,1.4fr) 1fr 1fr;gap:6px 10px;align-items:center}.rhead{font-size:12px;color:var(--mut)}.rrow label{display:flex;gap:8px;align-items:center;margin:0;font-size:15px;color:var(--ink);padding:3px 0}.rrow input[type=time]{width:100%;box-sizing:border-box}
 .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px;margin:8px 0}
 .checks label{display:flex;gap:8px;align-items:center;margin:0;font-size:15px;color:var(--ink);padding:4px 0}
 /* modal */
@@ -185,7 +186,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.5.2";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.6";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -202,7 +203,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 let S = {
-  role: null, driver: null, pass: "", settings: null, days: [], day: "", stops: [], drivers: [], roster: [],
+  role: null, driver: null, pass: "", settings: null, days: [], day: "", stops: [], drivers: [], roster: [], avail: {},
   tab: "stops", f: { type: "all", driver: "all", q: "", sort: "time" },
   mapDriver: "all", mapRun: "all", mapRoutes: false, depot: null, drvTab: "list", info: null
 };
@@ -299,8 +300,8 @@ async function api(action, data) {
   return out;
 }
 
-/* ---------------------------------------------------------------- demo backend (mirrors Code.gs, API version 2) */
-const API_VERSION = 2;
+/* ---------------------------------------------------------------- demo backend (mirrors Code.gs, API version 3) */
+const API_VERSION = 3;
 const DEMO_KEY = "dmc_demo_v2";
 function demoState() {
   let d; try { d = JSON.parse(localStorage.getItem(DEMO_KEY)); } catch (e) { }
@@ -321,7 +322,9 @@ function demoState() {
 async function demoApi(b) {
   const d = demoState(), s = d.settings, save = () => localStorage.setItem(DEMO_KEY, JSON.stringify(d));
   const depot = { name: s.depotName, address: s.depotAddress, lat: s.depotLat, lng: s.depotLng };
+  d.avail = d.avail || {};
   const rosterOf = day => d.roster[day] || [];
+  const cleanAvail = (ids, a) => { const o = {}; ids.forEach(id => { const x = (a || {})[id] || {}, f = /^\d{1,2}:\d{2}$/.test(x.from || "") ? x.from : "", t = /^\d{1,2}:\d{2}$/.test(x.to || "") ? x.to : ""; if (f || t) o[id] = { from: f, to: t }; }); return o; };
   if (b.action === "info") {
     let list = d.drivers.filter(x => x.active); const r = s.activeDay ? rosterOf(s.activeDay) : [];
     if (r.length) list = list.filter(x => r.includes(x.id));
@@ -339,7 +342,7 @@ async function demoApi(b) {
     const days = Object.keys(d.days); day = day || s.activeDay || days[0] || ""; if (!d.days[day]) day = days[0] || "";
     return {
       ok: true, role: "admin", apiVersion: API_VERSION, settings: JSON.parse(JSON.stringify(s)), days, day,
-      drivers: JSON.parse(JSON.stringify(d.drivers)), roster: day ? rosterOf(day).slice() : [], stops: day ? JSON.parse(JSON.stringify(d.days[day])) : []
+      drivers: JSON.parse(JSON.stringify(d.drivers)), roster: day ? rosterOf(day).slice() : [], avail: day ? JSON.parse(JSON.stringify(d.avail[day] || {})) : {}, stops: day ? JSON.parse(JSON.stringify(d.days[day])) : []
     };
   };
   if (who.role === "driver") {
@@ -362,6 +365,7 @@ async function demoApi(b) {
       if (d.days[name] && !b.replace) throw new Error('A day named "' + name + '" already exists.');
       d.days[name] = (b.stops || []).map(r => Object.assign(blank(), clean(r), { id: uid() }));
       d.roster[name] = Array.isArray(b.roster) ? b.roster.map(String).filter(id => d.drivers.some(x => x.id === id)) : d.drivers.filter(x => x.active).map(x => x.id);
+      d.avail[name] = cleanAvail(d.roster[name], b.avail);
       if (!s.activeDay || b.makeActive) s.activeDay = name;
       save(); return adminLoad(name);
     }
@@ -377,7 +381,7 @@ async function demoApi(b) {
     case "add": d.days[b.day].push(Object.assign(blank(), clean(b.stop || {}), { id: uid() })); save(); return adminLoad(b.day);
     case "delete": d.days[b.day] = d.days[b.day].filter(x => (b.ids || []).indexOf(x.id) < 0); save(); return adminLoad(b.day);
     case "setActive": if (!d.days[b.day]) throw new Error("Day not found."); s.activeDay = b.day; save(); return adminLoad(b.day);
-    case "deleteDay": delete d.days[b.day]; delete d.roster[b.day]; if (s.activeDay === b.day) s.activeDay = ""; save(); return adminLoad("");
+    case "deleteDay": delete d.days[b.day]; delete d.roster[b.day]; delete d.avail[b.day]; if (s.activeDay === b.day) s.activeDay = ""; save(); return adminLoad("");
     case "saveDrivers": {
       let maxId = Math.max(0, ...d.drivers.map(x => +x.id || 0));
       (b.drivers || []).forEach(r => {
@@ -388,7 +392,7 @@ async function demoApi(b) {
       });
       save(); return adminLoad(b.day);
     }
-    case "setRoster": d.roster[b.day] = (b.ids || []).map(String).filter(id => d.drivers.some(x => x.id === id)); save(); return adminLoad(b.day);
+    case "setRoster": d.roster[b.day] = (b.ids || []).map(String).filter(id => d.drivers.some(x => x.id === id)); d.avail[b.day] = cleanAvail(d.roster[b.day], b.avail); save(); return adminLoad(b.day);
     case "saveSettings": {
       const inc = b.settings || {};
       ["depotName", "depotAddress", "dayStart"].forEach(k => { if (inc[k] !== undefined) s[k] = String(inc[k]); });
@@ -471,10 +475,13 @@ function solve(stops, D, cfg) {
   const n = stops.length, nd = cfg.nDrivers, cap = cfg.capacity;
   const T = stops.map(s => toMin(s.time)), ws = T.map(t => t - cfg.early), we = T.map(t => t + cfg.late), svc = stops.map(s => s.svc);
   const fixed = stops.map(s => s.fixed);
-  const dayStart = toMin(cfg.dayStart) || 420;
 
-  function sched(runs) {
-    let t = dayStart; const info = [];
+  const day0 = toMin(cfg.dayStart) || 420;
+  const startOf = Array.from({ length: nd }, (_, d) => { const f = cfg.from && cfg.from[d]; return isNaN(f) || f == null ? day0 : Math.max(day0, f); });
+  const endBy = Array.from({ length: nd }, (_, d) => { const e = cfg.to && cfg.to[d]; return isNaN(e) || e == null ? Infinity : e; });
+
+  function sched(runs, d) {
+    let t = startOf[d]; const info = [];
     for (const run of runs) {
       if (!run.length) continue;
       let cum = 0, prev = 0, need = -1e9, tr = 0, sv = 0; const off = [];
@@ -487,8 +494,8 @@ function solve(stops, D, cfg) {
     return info;
   }
   const off = new Float64Array(Math.max(cap, 8) + 1);
-  function cost(runs) {   // allocation-free version of sched() for the hot loop
-    let t = dayStart, late = 0, dev = 0, travel = 0, busy = 0;
+  function cost(runs, d) {   // allocation-free version of sched() for the hot loop
+    let t = startOf[d], lim = endBy[d], late = 0, dev = 0, travel = 0, busy = 0;
     for (let ri = 0; ri < runs.length; ri++) {
       const run = runs[ri], L = run.length; if (!L) continue;
       let cum = 0, prev = 0, need = -1e9, sv = 0;
@@ -496,6 +503,7 @@ function solve(stops, D, cfg) {
       cum += D[prev][0];
       const dep = need > t ? need : t;
       for (let j = 0; j < L; j++) { const k = run[j], a = dep + off[j]; if (a > we[k]) late += a - we[k]; dev += a > T[k] ? a - T[k] : T[k] - a; }
+      if (dep + cum > lim) late += dep + cum - lim;   // not back by the end of the driver's availability
       travel += cum - sv; busy += cum; t = dep + cum + cfg.load;
     }
     return late * 50 + travel + dev * 0.05 + (busy / 60) * (busy / 60) * 4;
@@ -519,7 +527,7 @@ function solve(stops, D, cfg) {
   const budget = cfg.ms || 3000, share = [0.5, 0.25, 0.25], startTemp = [25, 5, 5];
   for (let chain = 0; chain < 3; chain++) {
     let sol = chain === 0 || !best ? clone(cur) : clone(best);
-    let cs = sol.map(cost), tot = total(cs);
+    let cs = sol.map((r, d) => cost(r, d)), tot = total(cs);
     if (tot < bestCost) { bestCost = tot; best = clone(sol); }
     const ms = budget * share[chain], t0 = Date.now(); let temp = startTemp[chain];
     for (let it = 0; ; it++) {
@@ -530,7 +538,7 @@ function solve(stops, D, cfg) {
         const r = rnd(sol[d].length), run = sol[d][r]; if (run.some(k => fixed[k] >= 0)) continue;
         const A = sol[d].map(x => x.slice()); A.splice(r, 1);
         const B = sol[td].map(x => x.slice()); B.splice(rnd(B.length + 1), 0, run.slice());
-        const c1 = cost(A), c2 = cost(B), delta = c1 + c2 - cs[d] - cs[td];
+        const c1 = cost(A, d), c2 = cost(B, td), delta = c1 + c2 - cs[d] - cs[td];
         if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[d] = A; sol[td] = B; cs[d] = c1; cs[td] = c2; tot += delta; }
       } else if (mv < 0.6) { // relocate
         const p = pick(sol); if (!p) break; const [d, r, i] = p, k = sol[d][r][i];
@@ -542,7 +550,7 @@ function solve(stops, D, cfg) {
         else { if (B[ri].length >= cap) continue; B[ri].splice(rnd(B[ri].length + 1), 0, k); }
         const An = tidy(A), Bn = td === d ? null : tidy(B);
         const fin = td === d ? tidy(B) : An;
-        const cA = td === d ? cost(fin) : cost(An), cB = td === d ? 0 : cost(Bn);
+        const cA = td === d ? cost(fin, d) : cost(An, d), cB = td === d ? 0 : cost(Bn, td);
         const delta = td === d ? cA - cs[d] : (cA + cB) - (cs[d] + cs[td]);
         if (delta < 0 || Math.random() < Math.exp(-delta / temp)) {
           if (td === d) { sol[d] = fin; cs[d] = cA; } else { sol[d] = An; sol[td] = Bn; cs[d] = cA; cs[td] = cB; }
@@ -555,12 +563,12 @@ function solve(stops, D, cfg) {
         if (p[0] !== q[0] && (fixed[ka] >= 0 || fixed[kb] >= 0)) continue;
         const A = sol[p[0]].map(x => x.slice()); const B = p[0] === q[0] ? A : sol[q[0]].map(x => x.slice());
         A[p[1]][p[2]] = kb; B[q[1]][q[2]] = ka;
-        if (p[0] === q[0]) { const c = cost(A), delta = c - cs[p[0]]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[p[0]] = A; cs[p[0]] = c; tot += delta; } }
-        else { const c1 = cost(A), c2 = cost(B), delta = c1 + c2 - cs[p[0]] - cs[q[0]]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[p[0]] = A; sol[q[0]] = B; cs[p[0]] = c1; cs[q[0]] = c2; tot += delta; } }
+        if (p[0] === q[0]) { const c = cost(A, p[0]), delta = c - cs[p[0]]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[p[0]] = A; cs[p[0]] = c; tot += delta; } }
+        else { const c1 = cost(A, p[0]), c2 = cost(B, q[0]), delta = c1 + c2 - cs[p[0]] - cs[q[0]]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[p[0]] = A; sol[q[0]] = B; cs[p[0]] = c1; cs[q[0]] = c2; tot += delta; } }
       } else { // order a driver's runs by average delivery time
         const d = rnd(nd); if (sol[d].length < 2) continue;
         const A = sol[d].map(x => x.slice()).sort((x, y) => x.reduce((a, k) => a + T[k], 0) / x.length - y.reduce((a, k) => a + T[k], 0) / y.length);
-        const c = cost(A), delta = c - cs[d]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[d] = A; cs[d] = c; tot += delta; }
+        const c = cost(A, d), delta = c - cs[d]; if (delta < 0 || Math.random() < Math.exp(-delta / temp)) { sol[d] = A; cs[d] = c; tot += delta; }
       }
       if (tot < bestCost - 1e-9) { bestCost = tot; best = clone(sol); }
     }
@@ -569,10 +577,11 @@ function solve(stops, D, cfg) {
   // finalize: slide each run as late as its windows (and the next run) allow, so arrivals sit near the requested time
   const result = new Array(n);
   best.forEach((runs, d) => {
-    const info = sched(runs);
+    const info = sched(runs, d);
     for (let i = info.length - 1; i >= 0; i--) {
       const r = info[i]; let slack = Infinity;
       r.run.forEach((k, j) => { slack = Math.min(slack, we[k] - (r.dep + r.off[j])); });
+      slack = Math.min(slack, endBy[d] - (r.dep + r.cum));
       const ds = r.run.map((k, j) => T[k] - (r.dep + r.off[j])).sort((a, b) => a - b), med = ds[Math.floor(ds.length / 2)];
       const gap = i < info.length - 1 ? info[i + 1].dep - cfg.load - (r.dep + r.cum) : Infinity;
       r.dep += Math.max(0, Math.min(med, slack, gap));
@@ -616,7 +625,7 @@ $("btnOut").onclick = $("drvOut").onclick = logout;
 
 /* ---------------------------------------------------------------- ADMIN */
 function applyAdmin(r) {
-  S.settings = r.settings; S.days = r.days; S.day = r.day; S.stops = r.stops; S.drivers = r.drivers; S.roster = r.roster;
+  S.settings = r.settings; S.days = r.days; S.day = r.day; S.stops = r.stops; S.drivers = r.drivers; S.roster = r.roster; S.avail = r.avail || {};
 }
 function showAdmin() {
   $("home").classList.add("hidden"); $("driver").classList.add("hidden"); $("admin").classList.remove("hidden");
@@ -710,7 +719,7 @@ function renderStops() {
     </div>
     ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one.</div>'}
     <div class="sum"><span><b>${dels.length}</b> deliveries</span><span><b>${pk}</b> pickups</span><span><b>${unassigned}</b> unassigned</span><span><b>${noLoc}</b> not located</span><span><b>${dels.filter(s => s.status === "delivered").length}</b> delivered</span></div>
-    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
+    ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}${S.avail[d.id] ? " (" + availText(S.avail[d.id]) + ")" : ""}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
     ${offRoster ? `<div class="notice">${offRoster} stop(s) are assigned to a driver who is no longer on this day's list. Re-assign them or add that driver back.</div>` : ""}
     ${needRoute ? `<div class="notice">${needRoute} stop(s) were assigned by hand and have no run/ETA yet. Click <b>Auto-assign drivers</b> and choose "keep each stop on its current driver" to build the routes.</div>` : ""}
     <div class="bar noprint">
@@ -754,21 +763,27 @@ function patchStops(patches) {
 }
 
 /* ---- who is working this day ---- */
-function rosterChecks(ids) {
+function rosterChecks(ids, avail) {
+  avail = avail || {};
   const act = S.drivers.filter(d => d.active || ids.includes(d.id));
   if (!act.length) return '<p class="notice">No drivers yet. Add them under Settings first.</p>';
-  return `<div class="checks">${act.map(d => `<label><input type="checkbox" data-rid="${d.id}" ${ids.includes(d.id) ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label>`).join("")}</div>`;
+  return `<div class="rlist"><div class="rhead"><span></span><span>Available from</span><span>Until</span></div>${act.map(d => { const on = ids.includes(d.id), a = avail[d.id] || {}; return `<div class="rrow"><label><input type="checkbox" data-rid="${d.id}" ${on ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label><input type="time" data-af="${d.id}" value="${esc(a.from || "")}" ${on ? "" : "disabled"}><input type="time" data-at="${d.id}" value="${esc(a.to || "")}" ${on ? "" : "disabled"}></div>`; }).join("")}</div>`;
 }
 const checkedRoster = root => [...root.querySelectorAll("[data-rid]:checked")].map(i => i.dataset.rid);
+const checkedAvail = root => { const o = {}; checkedRoster(root).forEach(id => { const f = root.querySelector(`[data-af="${id}"]`).value, t = root.querySelector(`[data-at="${id}"]`).value; if (f || t) o[id] = { from: f, to: t }; }); return o; };
+const wireRoster = root => root.querySelectorAll("[data-rid]").forEach(c => c.addEventListener("change", () => root.querySelectorAll(`[data-af="${c.dataset.rid}"],[data-at="${c.dataset.rid}"]`).forEach(i => { i.disabled = !c.checked; })));
+const availText = a => a && (a.from || a.to) ? (a.from && a.to ? fmt12(a.from) + "-" + fmt12(a.to) : a.from ? "from " + fmt12(a.from) : "until " + fmt12(a.to)) : "";
 function openRoster() {
   openModal(`<h3>Drivers working ${esc(S.day)}</h3>
-    ${rosterChecks(S.roster)}
-    <p style="color:var(--mut);font-size:13px">Need someone new? Add them under <b>Settings &gt; Drivers</b>, then tick them here. Auto-assign uses only the ticked drivers.</p>
+    <p style="margin:0;color:var(--mut);font-size:13px">Tick who works. Optionally set when each driver is available: auto-assign won't send them out before <b>from</b>, and wants them back at the store by <b>until</b>. Leave blank for all day.</p>
+    ${rosterChecks(S.roster, S.avail)}
+    <p style="color:var(--mut);font-size:13px">Need someone new? Add them under <b>Settings &gt; Drivers</b>, then tick them here.</p>
     <div class="foot"><button id="rCancel">Cancel</button><button class="pri" id="rSave">Save</button></div>`);
+  wireRoster($("modalRoot"));
   $("rCancel").onclick = closeModal;
   $("rSave").onclick = () => guard(async () => {
-    const ids = checkedRoster($("modalRoot"));
-    closeModal(); applyAdmin(await api("setRoster", { day: S.day, ids })); renderAdmin(); toast(ids.length + " driver" + (ids.length === 1 ? "" : "s") + " working " + S.day);
+    const ids = checkedRoster($("modalRoot")), avail = checkedAvail($("modalRoot"));
+    closeModal(); applyAdmin(await api("setRoster", { day: S.day, ids, avail })); renderAdmin(); toast(ids.length + " driver" + (ids.length === 1 ? "" : "s") + " working " + S.day);
   });
 }
 
@@ -794,7 +809,8 @@ async function runAssign(o) {
     const pts = [[+st.depotLat, +st.depotLng]].concat(cand.map(s => [parseFloat(s.lat), parseFloat(s.lng)]));
     const { D, approx } = await osrmMatrix(pts, +st.traffic);
     busyText("Optimizing routes…"); await sleep(40);
-    const cfg = { nDrivers: nd, capacity: +st.capacity, early: +st.earlyMin, late: +st.lateMin, load: +st.loadMin, dayStart: st.dayStart };
+    const cfg = { nDrivers: nd, capacity: +st.capacity, early: +st.earlyMin, late: +st.lateMin, load: +st.loadMin, dayStart: st.dayStart,
+      from: team.map(d => toMin((S.avail[d.id] || {}).from)), to: team.map(d => toMin((S.avail[d.id] || {}).to)) };
     const inp = cand.map(s => ({
       time: s.time, svc: +s.svc || (/hot/i.test(s.food) ? +st.hotSvc : +st.defaultSvc),
       fixed: (o.keep || (o.locked && s.locked)) ? team.findIndex(d => d.id === String(s.driver)) : -1   // -1 = free to move
@@ -999,6 +1015,7 @@ function openImport() {
     const rows = parseCSV(text); if (rows.length < 2) { $("iBody").innerHTML = '<p class="notice">That file has no data rows.</p>'; return; }
     const headers = rows[0].map(h => String(h).trim()), data = rows.slice(1);
     let map = guessMapping(headers);
+    let availNow = {};
     let chosen = (S.day && S.roster.length) ? S.roster.filter(id => (drvById(id) || {}).active) : S.drivers.filter(d => d.active).map(d => d.id);   // pre-ticked: the last day's drivers
     const draw = () => {
       const all = buildStops(data, map), stops = all.filter(isDel), skipped = all.length - stops.length;   // pickups are not imported
@@ -1008,23 +1025,24 @@ function openImport() {
         <div class="grid2">${IMPORT_FIELDS.map(([k, label]) => `<div><label>${label}</label><select data-k="${k}"><option value="-1">(none)</option>${headers.map((h, i) => `<option value="${i}" ${map[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
         <div class="tblwrap" style="margin-top:10px;max-height:220px"><table><thead><tr><th>Time</th><th>Type</th><th>Invoice</th><th>Customer</th><th>Address</th><th>Food</th><th>Pay</th><th>Tip</th></tr></thead><tbody>${stops.slice(0, 8).map(s => `<tr><td>${s.time ? fmt12(s.time) : '<span style="color:var(--bad)">?</span>'}</td><td>${s.type}</td><td>${esc(s.invoice)}</td><td>${esc(s.customer)}</td><td>${esc(s.address)}</td><td>${esc(s.food)}</td><td>${esc(s.prepaid)}</td><td>${esc(s.tip)}</td></tr>`).join("")}</tbody></table></div>
         <p style="margin:12px 0 0"><b>Drivers working this day</b> <small style="color:var(--mut)">(pre-ticked from ${S.day ? esc(S.day) : "your active drivers"}; change anytime later)</small></p>
-        ${rosterChecks(chosen)}
+        ${rosterChecks(chosen, availNow)}
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iGeo" checked style="width:auto"> Locate addresses on the map after importing (about 1 second each)</label>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iActive" ${S.days.length ? "" : "checked disabled"} style="width:auto"> Make this the active day (what drivers see)</label>
         <div class="foot"><button id="iCancel">Cancel</button><button class="pri" id="iGo">Import ${stops.length} stops</button></div>`;
       document.querySelectorAll("#iBody select[data-k]").forEach(sel => sel.onchange = () => { map[sel.dataset.k] = +sel.value; draw(); });
-      document.querySelectorAll("#iBody [data-rid]").forEach(c => c.onchange = () => { chosen = checkedRoster($("iBody")); });
+      wireRoster($("iBody"));
+      document.querySelectorAll("#iBody [data-rid],#iBody [data-af],#iBody [data-at]").forEach(c => c.addEventListener("change", () => { chosen = checkedRoster($("iBody")); availNow = checkedAvail($("iBody")); }));
       $("iCancel").onclick = closeModal;
       $("iGo").onclick = () => guard(async () => {
         const name = $("iName").value.trim(); if (!name) throw new Error("Enter a sheet name.");
-        const roster = checkedRoster($("iBody"));
+        const roster = checkedRoster($("iBody")), avail = checkedAvail($("iBody"));
         if (!roster.length && !confirm("No drivers are ticked for this day. Import anyway? (You can choose them afterwards.)")) return;
         let replace = false;
         if (S.days.includes(name)) { if (!confirm('A day named "' + name + '" already exists. Replace its stops with this file?')) return; replace = true; }
         const geo = $("iGeo").checked, makeActive = $("iActive").checked;
         closeModal();
         busyStart("Importing…");
-        try { applyAdmin(await api("import", { sheet: name, stops, replace, makeActive, roster })); } finally { busyEnd(); }
+        try { applyAdmin(await api("import", { sheet: name, stops, replace, makeActive, roster, avail })); } finally { busyEnd(); }
         S.tab = "stops"; renderAdmin(); toast("Imported " + stops.length + " stops into " + S.day);
         const missing = S.stops.filter(s => isDel(s) && !hasXY(s) && s.address);
         if (geo && missing.length) await geocodeStops(missing);
