@@ -65,6 +65,10 @@ tr.grp td{background:#faf3ee;font-weight:600;color:var(--brand)}
 tr.warn td{background:#fff7ed}
 tr.late td.eta{color:var(--bad);font-weight:600}
 tr.done td{opacity:.55}
+tr.locked td{background:#eff6ff}
+tr.locked td:first-child{box-shadow:inset 4px 0 0 #2563eb}
+button.lk{padding:2px 8px;font-size:12px;font-weight:700;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#64748b;white-space:nowrap}
+button.lk.on{background:#2563eb;border-color:#1d4ed8;color:#fff}
 td.addr small,td small{color:var(--mut)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
 /* schedule */
@@ -191,7 +195,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.6";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.7";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -725,8 +729,8 @@ function renderStops() {
   list.forEach(s => {
     if (f.sort === "town" && townOf(s) !== lastTown) { lastTown = townOf(s); rows += `<tr class="grp"><td colspan="11">${esc(lastTown || "(no town)")}</td></tr>`; }
     const del = isDel(s), late = del && s.eta && lateOf(s) > S.settings.lateMin;
-    const cls = [(del && !hasXY(s)) ? "warn" : "", late ? "late" : "", s.status === "delivered" ? "done" : ""].join(" ");
-    const drvSel = del ? `<select data-act="drv" data-id="${s.id}" style="max-width:110px"><option value="">—</option>${driverOpts(pickDrivers(s.driver), s.driver)}</select>${s.driver ? ` <button data-act="lock" data-id="${s.id}" title="Locked stops stay with this driver when auto-assigning" style="padding:2px 6px">${s.locked ? "🔒" : "🔓"}</button>` : ""}` : "<small>pickup</small>";
+    const cls = [(del && !hasXY(s)) ? "warn" : "", late ? "late" : "", s.status === "delivered" ? "done" : "", del && s.driver && s.locked ? "locked" : ""].join(" ");
+    const drvSel = del ? `<select data-act="drv" data-id="${s.id}" style="max-width:110px"><option value="">—</option>${driverOpts(pickDrivers(s.driver), s.driver)}</select>${s.driver ? ` <button class="lk ${s.locked ? "on" : ""}" data-act="lock" data-id="${s.id}" title="${s.locked ? "Locked: stays with this driver when auto-assigning. Click to unlock." : "Unlocked: auto-assign may move this stop. Click to lock."}">${s.locked ? "🔒 Locked" : "🔓 Lock"}</button>` : ""}` : "<small>pickup</small>";
     const pay = (s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}">${esc(s.prepaid)}</span> ` : "") + (s.tip ? `<span class="badge tip">tip ${esc(s.tip)}</span>` : "");
     rows += `<tr class="${cls}"><td><b>${fmt12(s.time)}</b></td><td>${esc(s.invoice)}</td>
       <td>${esc(s.customer)}<br><small>${esc(s.phone)}</small></td>
@@ -746,7 +750,7 @@ function renderStops() {
       <button class="pri" data-act="assign" ${dels.length ? "" : "disabled"}>Auto-assign drivers</button>
       <button data-act="clear" ${dels.some(s => s.driver) ? "" : "disabled"}>Clear assignments</button>
     </div>
-    ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one.</div>'}
+    ${S.day ? "" : '<div class="notice">No delivery day yet. Click <b>Import CSV</b> to create one, or use <b>Settings &gt; + New empty day</b>.</div>'}
     <div class="sum"><span><b>${dels.length}</b> deliveries</span><span><b>${pk}</b> pickups</span><span><b>${unassigned}</b> unassigned</span><span><b>${noLoc}</b> not located</span><span><b>${dels.filter(s => s.status === "delivered").length}</b> delivered</span></div>
     ${S.day ? `<div class="bar noprint"><span>Drivers working <b>${esc(S.day)}</b>:</span> ${rosterDrivers().map(d => `<span class="badge" style="background:${dColor(d.id)};color:#fff">${esc(d.name)}${S.avail[d.id] ? " (" + availText(S.avail[d.id]) + ")" : ""}</span>`).join(" ") || '<span style="color:var(--bad)">none chosen</span>'} <button data-act="roster">Edit drivers for this day</button></div>` : ""}
     ${offRoster ? `<div class="notice">${offRoster} stop(s) are assigned to a driver who is no longer on this day's list. Re-assign them or add that driver back.</div>` : ""}
@@ -1082,6 +1086,29 @@ function openImport() {
   };
 }
 
+function openNewDay() {
+  const d = new Date(), today = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+  const chosen = (S.day && S.roster.length) ? S.roster.filter(id => (drvById(id) || {}).active) : S.drivers.filter(x => x.active).map(x => x.id);
+  const root = openModal(`<h3>New empty day</h3>
+    <p style="margin:0 0 8px;color:var(--mut);font-size:14px">Creates a day with no stops. Add deliveries by hand on the Stops tab afterwards.</p>
+    <div class="row"><div><label>Name for this day's sheet tab</label><input id="nName" value="${esc(today)}"></div></div>
+    <p style="margin:12px 0 0"><b>Drivers working this day</b> <small style="color:var(--mut)">(change anytime later)</small></p>
+    ${rosterChecks(chosen, {})}
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="nActive" ${S.days.length ? "" : "checked disabled"} style="width:auto"> Make this the active day (what drivers see)</label>
+    <div class="foot"><button id="nCancel">Cancel</button><button class="pri" id="nGo">Create day</button></div>`);
+  wireRoster(root);
+  $("nCancel").onclick = closeModal;
+  $("nGo").onclick = () => guard(async () => {
+    const name = $("nName").value.trim(); if (!name) throw new Error("Enter a name for the day.");
+    if (S.days.includes(name)) throw new Error('A day named "' + name + '" already exists.');
+    const roster = checkedRoster(root), avail = checkedAvail(root), makeActive = $("nActive").checked;
+    closeModal();
+    busyStart("Creating day…");
+    try { applyAdmin(await api("import", { sheet: name, stops: [], replace: false, makeActive, roster, avail })); } finally { busyEnd(); }
+    S.tab = "stops"; renderAdmin(); toast("Created " + S.day);
+  });
+}
+
 /* ---- settings ---- */
 function renderSettings() {
   const st = S.settings;
@@ -1107,7 +1134,7 @@ function renderSettings() {
     </div>
     <h3 class="sh">Admin passcode</h3>
     <div class="row"><div><label>New admin passcode (leave blank to keep current)</label><input id="sAdminPass" autocomplete="off"></div></div>
-    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
+    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><button id="sNewDay">+ New empty day</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
     <p style="color:var(--mut);font-size:13px">Existing stops keep the "minutes at stop" they were imported with; new settings apply to future imports. Edit a stop to change its own time.</p>`;
   const readDrivers = () => [...document.querySelectorAll("#drvRows [data-row]")].map(r => ({
     id: r.querySelector('[data-f=name]').dataset.did, name: r.querySelector("[data-f=name]").value.trim(),
@@ -1131,6 +1158,7 @@ function renderSettings() {
     if ($("sAdminPass").value.trim()) { S.pass = $("sAdminPass").value.trim(); saveSession(); }
     renderAdmin(); toast("Settings saved");
   });
+  $("sNewDay").onclick = openNewDay;
   $("sDelDay").onclick = () => { if (confirm('Permanently delete the day "' + S.day + '" and all its stops?')) guard(async () => { applyAdmin(await api("deleteDay", { day: S.day })); renderAdmin(); toast("Day deleted"); }); };
 }
 
