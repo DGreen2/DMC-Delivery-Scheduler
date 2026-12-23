@@ -195,7 +195,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.8";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.9";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -310,7 +310,7 @@ async function api(action, data) {
 }
 
 /* ---------------------------------------------------------------- demo backend (mirrors Code.gs, API version 3) */
-const API_VERSION = 3;
+const API_VERSION = 4;
 const DEMO_KEY = "dmc_demo_v2";
 function demoState() {
   let d; try { d = JSON.parse(localStorage.getItem(DEMO_KEY)); } catch (e) { }
@@ -391,6 +391,19 @@ async function demoApi(b) {
     case "delete": d.days[b.day] = d.days[b.day].filter(x => (b.ids || []).indexOf(x.id) < 0); save(); return adminLoad(b.day);
     case "setActive": if (!d.days[b.day]) throw new Error("Day not found."); s.activeDay = b.day; save(); return adminLoad(b.day);
     case "deleteDay": delete d.days[b.day]; delete d.roster[b.day]; delete d.avail[b.day]; if (s.activeDay === b.day) s.activeDay = ""; save(); return adminLoad("");
+    case "renameDay": {
+      const old = b.day, nn = String(b.newName || "").replace(/[\[\]*\/\\?:]/g, "-").trim().slice(0, 60);
+      if (!d.days[old]) throw new Error("Day not found.");
+      if (!nn) throw new Error("Enter a name for the day.");
+      if (nn !== old) {
+        if (d.days[nn]) throw new Error('A day named "' + nn + '" already exists.');
+        d.days[nn] = d.days[old]; d.roster[nn] = d.roster[old]; d.avail[nn] = d.avail[old];
+        delete d.days[old]; delete d.roster[old]; delete d.avail[old];
+        if (s.activeDay === old) s.activeDay = nn;
+        save();
+      }
+      return adminLoad(nn);
+    }
     case "saveDrivers": {
       let maxId = Math.max(0, ...d.drivers.map(x => +x.id || 0));
       (b.drivers || []).forEach(r => {
@@ -1114,6 +1127,25 @@ function openNewDay() {
   });
 }
 
+function openRenameDay() {
+  const old = S.day; if (!old) return;
+  openModal(`<h3>Rename day</h3>
+    <div class="row"><div><label>New name for "${esc(old)}"</label><input id="rnName" value="${esc(old)}"></div></div>
+    <div class="foot"><button id="rnCancel">Cancel</button><button class="pri" id="rnGo">Rename</button></div>`);
+  const inp = $("rnName"); inp.focus(); inp.select();
+  $("rnCancel").onclick = closeModal;
+  const go = () => guard(async () => {
+    const name = inp.value.trim(); if (!name) throw new Error("Enter a name for the day.");
+    if (name === old) { closeModal(); return; }
+    if (S.days.includes(name)) throw new Error('A day named "' + name + '" already exists.');
+    closeModal();
+    applyAdmin(await api("renameDay", { day: old, newName: name }));
+    renderAdmin(); toast('Renamed to "' + S.day + '"');
+  });
+  $("rnGo").onclick = go;
+  inp.onkeydown = e => { if (e.key === "Enter") go(); };
+}
+
 /* ---- settings ---- */
 function renderSettings() {
   const st = S.settings;
@@ -1139,7 +1171,7 @@ function renderSettings() {
     </div>
     <h3 class="sh">Admin passcode</h3>
     <div class="row"><div><label>New admin passcode (leave blank to keep current)</label><input id="sAdminPass" autocomplete="off"></div></div>
-    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><button id="sNewDay">+ New empty day</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
+    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><button id="sNewDay">+ New empty day</button><button id="sRename" ${S.day ? "" : "disabled"}>Rename day</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
     <p style="color:var(--mut);font-size:13px">Existing stops keep the "minutes at stop" they were imported with; new settings apply to future imports. Edit a stop to change its own time.</p>`;
   const readDrivers = () => [...document.querySelectorAll("#drvRows [data-row]")].map(r => ({
     id: r.querySelector('[data-f=name]').dataset.did, name: r.querySelector("[data-f=name]").value.trim(),
@@ -1164,6 +1196,7 @@ function renderSettings() {
     renderAdmin(); toast("Settings saved");
   });
   $("sNewDay").onclick = openNewDay;
+  $("sRename").onclick = openRenameDay;
   $("sDelDay").onclick = () => { if (confirm('Permanently delete the day "' + S.day + '" and all its stops?')) guard(async () => { applyAdmin(await api("deleteDay", { day: S.day })); renderAdmin(); toast("Day deleted"); }); };
 }
 

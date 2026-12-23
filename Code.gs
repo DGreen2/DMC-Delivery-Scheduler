@@ -1,5 +1,5 @@
 /**
- * DMC Delivery Scheduler - Apps Script backend  (API version 2)
+ * DMC Delivery Scheduler - Apps Script backend  (API version 4)
  *
  * Bound to a Google Sheet (Extensions > Apps Script). Tabs:
  *   Drivers   - the master list of drivers: Driver ID, Name, Passcode, Active, then one "Day: <name>" column per
@@ -19,7 +19,7 @@
  * and then removes the old DRIVER_n_PASSCODE properties.
  */
 
-const API_VERSION = 3;
+const API_VERSION = 4;
 const DRIVERS_SHEET = 'Drivers';
 const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
 const DAY_PREFIX = 'Day: ';
@@ -368,6 +368,23 @@ function admin_(req) {
       ss.deleteSheet(sh);
       if (s.activeDay === req.day) { s.activeDay = ''; saveSettings_(s); }
       return adminLoad_('');
+    }
+
+    case 'renameDay': {
+      const sh = daySheet_(req.day);
+      const oldName = sh.getName();
+      const newName = safeName_(req.newName);
+      if (!newName) throw new Error('Enter a name for the day.');
+      if (newName === DRIVERS_SHEET) throw new Error('That name is reserved.');
+      const other = ss.getSheetByName(newName);
+      if (other && other.getSheetId() !== sh.getSheetId()) throw new Error('A tab named "' + newName + '" already exists.');
+      if (newName !== oldName) {
+        const rd = readDrivers_();
+        sh.setName(newName);
+        if (rd.dayCols[oldName]) rd.sh.getRange(1, rd.dayCols[oldName]).setValue(DAY_PREFIX + newName);
+        if (s.activeDay === oldName) { s.activeDay = newName; saveSettings_(s); }
+      }
+      return adminLoad_(newName);
     }
 
     case 'saveDrivers':

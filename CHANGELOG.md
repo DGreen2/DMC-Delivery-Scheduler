@@ -4,6 +4,12 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.9 - 2026-12-23
+- **Rename day.** Settings has a **Rename day** button: a popup asks for the new name, pre-filled with the current one.
+  Renaming renames the Sheet tab and the day's column on the Drivers tab, and keeps it the active day if it was.
+- **`Code.gs` changed (API version 4): deploy a new version.** Until then the page shows
+  "The Google Sheet script is out of date".
+
 ## v1.8 - 2026-12-23
 - **Schedule tab:** each driver's card now shows when they **start** (leave DMC for their first run) and roughly when
   they **end** (the last delivery's ETA plus its time at the stop; the drive back to the store is not included).
