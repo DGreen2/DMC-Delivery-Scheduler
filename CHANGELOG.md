@@ -4,6 +4,12 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.8 - 2026-12-23
+- **Schedule tab:** each driver's card now shows when they **start** (leave DMC for their first run) and roughly when
+  they **end** (the last delivery's ETA plus its time at the stop; the drive back to the store is not included).
+- **Schedule tab:** each stop shows **PAID** or **COLLECT $amount**.
+- `Code.gs` unchanged.
+
 ## v1.7 - 2026-12-23
 - **New empty day.** Settings has a **+ New empty day** button: name the day, choose its drivers and whether it is
   the active day, and it is created with no stops, ready for **+ Add stop**. No CSV needed for small days.

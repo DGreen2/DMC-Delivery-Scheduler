@@ -195,7 +195,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.7";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.8";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -872,6 +872,11 @@ function renderSchedule() {
     const dDone = mine.filter(s => s.status === "delivered").length, dOut = mine.filter(s => s.status === "out").length;
     html += `<div class="card"><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}${mine.length ? ` · ${dDone} delivered${dOut ? ` · ${dOut} out` : ""}` : ""}</small></h3>`;
     if (!mine.length) html += '<small style="color:var(--mut)">No stops</small>';
+    else {
+      const deps = mine.map(s => toMin(s.depart)).filter(x => !isNaN(x));
+      const ends = mine.filter(s => !isNaN(toMin(s.eta))).map(s => toMin(s.eta) + (+s.svc || 0));
+      if (deps.length && ends.length) html += `<div style="margin:-2px 0 8px;font-size:14px"><b>Starts</b> ${fmt12(to24(Math.min(...deps)))} <span style="color:var(--mut)">(leaves DMC)</span> &nbsp;·&nbsp; <b>Ends</b> ~${fmt12(to24(Math.max(...ends)))} <span style="color:var(--mut)">(last delivery done)</span></div>`;
+    }
     Object.keys(runs).forEach(r => {
       const list = runs[r], first = list[0];
       const outAt = list.map(s => s.outAt).filter(Boolean).sort()[0];
@@ -880,7 +885,7 @@ function renderSchedule() {
       list.forEach(s => {
         const late = s.eta && lateOf(s) > S.settings.lateMin;
         const st = s.status === "delivered" ? `<span class="badge del">DELIVERED ${clock(s.doneAt)}</span>` : s.status === "out" ? '<span class="badge out">OUT</span>' : "";
-        html += `<div class="stop" ${s.status === "delivered" ? 'style="opacity:.6"' : ""}><span class="n">${stopCode(s)}</span><div><b>${fmt12(s.time)}</b> ${s.eta ? `<small ${late ? 'style="color:var(--bad);font-weight:600"' : ""}>ETA ${fmt12(s.eta)}${late ? " (+" + lateOf(s) + ")" : ""}</small>` : ""} ${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""} ${st}<br>${esc(s.customer)} <small>— ${esc(s.address)}</small></div></div>`;
+        html += `<div class="stop" ${s.status === "delivered" ? 'style="opacity:.6"' : ""}><span class="n">${stopCode(s)}</span><div><b>${fmt12(s.time)}</b> ${s.eta ? `<small ${late ? 'style="color:var(--bad);font-weight:600"' : ""}>ETA ${fmt12(s.eta)}${late ? " (+" + lateOf(s) + ")" : ""}</small>` : ""} ${s.food ? `<span class="badge ${/hot/i.test(s.food) ? "hot" : "cold"}">${esc(s.food)}</span>` : ""} ${s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}">${/^paid|^pre/i.test(s.prepaid) ? "PAID" : "COLLECT" + (s.prepaid.replace(/^collect\s*/i, "") ? " " + esc(s.prepaid.replace(/^collect\s*/i, "")) : "")}</span>` : ""} ${st}<br>${esc(s.customer)} <small>— ${esc(s.address)}</small></div></div>`;
       });
       html += "</div>";
     });
