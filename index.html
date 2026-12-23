@@ -115,6 +115,15 @@ h3.sh{margin:15px 0 0}
 .rhead{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0 6px}
 .rhead h3{margin:0}
 @media print{.top,.tabs,.bar,#toast,.noprint{display:none!important}.panel{border:none;margin:0}body{background:#fff}}
+.pdh{display:none}
+@media print{
+  body.print-drivers .cols{display:block}
+  body.print-drivers .card{border:none;padding:0;break-after:page;page-break-after:always;break-inside:avoid}
+  body.print-drivers .card:last-child{break-after:auto;page-break-after:auto}
+  body.print-drivers .card.unas{display:none}
+  body.print-drivers .card h3{font-size:22px}
+  body.print-drivers .pdh{display:block;color:#555;font-size:14px;margin-bottom:4px}
+}
 </style>
 </head>
 <body>
@@ -195,7 +204,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.9";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.10";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -874,16 +883,22 @@ async function runAssign(o) {
 }
 
 /* ---- schedule tab ---- */
+function printSchedule(perDriver) {
+  document.body.classList.toggle("print-drivers", !!perDriver);
+  const done = () => { document.body.classList.remove("print-drivers"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  window.print();
+}
 function renderSchedule() {
   const dels = S.stops.filter(isDel);
   const nDone = dels.filter(s => s.status === "delivered").length, nOut = dels.filter(s => s.status === "out").length;
-  let html = `<div class="bar noprint"><button onclick="window.print()">Print</button><span class="sum" style="margin:0 0 0 8px"><span><b>${nDone}</b> of ${dels.length} delivered</span><span><b>${nOut}</b> out now</span><span><b>${dels.length - nDone - nOut}</b> waiting</span></span></div><div class="cols">`;
+  let html = `<div class="bar noprint"><button onclick="printSchedule(false)">Print full schedule</button><button onclick="printSchedule(true)">Print each driver (1 page each)</button><span class="sum" style="margin:0 0 0 8px"><span><b>${nDone}</b> of ${dels.length} delivered</span><span><b>${nOut}</b> out now</span><span><b>${dels.length - nDone - nOut}</b> waiting</span></span></div><div class="cols">`;
   for (const drv of dayDrivers()) {
     const n = drv.id;
     const mine = dels.filter(s => String(s.driver) === n).sort((a, b) => (+a.run || 99) - (+b.run || 99) || (+a.seq || 99) - (+b.seq || 99));
     const runs = {}; mine.forEach(s => (runs[s.run || "?"] = runs[s.run || "?"] || []).push(s));
     const dDone = mine.filter(s => s.status === "delivered").length, dOut = mine.filter(s => s.status === "out").length;
-    html += `<div class="card"><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}${mine.length ? ` · ${dDone} delivered${dOut ? ` · ${dOut} out` : ""}` : ""}</small></h3>`;
+    html += `<div class="card"><div class="pdh">Delivery schedule - ${esc(S.day)}</div><h3><span class="dot" style="background:${dColor(n)}"></span>${esc(dName(n))} <small style="font-weight:400;color:var(--mut)">${mine.length} stop${mine.length === 1 ? "" : "s"}${mine.length ? ` · ${dDone} delivered${dOut ? ` · ${dOut} out` : ""}` : ""}</small></h3>`;
     if (!mine.length) html += '<small style="color:var(--mut)">No stops</small>';
     else {
       const deps = mine.map(s => toMin(s.depart)).filter(x => !isNaN(x));
@@ -905,7 +920,7 @@ function renderSchedule() {
     html += "</div>";
   }
   const un = dels.filter(s => !s.driver);
-  if (un.length) html += `<div class="card"><h3>Unassigned (${un.length})</h3>${un.map(s => `<div class="stop"><span class="n">·</span><div><b>${fmt12(s.time)}</b> ${esc(s.customer)}<br><small>${esc(s.address)}</small></div></div>`).join("")}</div>`;
+  if (un.length) html += `<div class="card unas"><h3>Unassigned (${un.length})</h3>${un.map(s => `<div class="stop"><span class="n">·</span><div><b>${fmt12(s.time)}</b> ${esc(s.customer)}<br><small>${esc(s.address)}</small></div></div>`).join("")}</div>`;
   $("adminBody").innerHTML = html + "</div>";
 }
 

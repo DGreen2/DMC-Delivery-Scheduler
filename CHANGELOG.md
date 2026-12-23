@@ -4,6 +4,11 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.10 - 2026-12-23
+- **Schedule tab printing:** **Print full schedule** (as before) and **Print each driver (1 page each)**, which prints
+  one page per driver with the day name on top (unassigned stops are left out of that version).
+- `Code.gs` unchanged.
+
 ## v1.9 - 2026-12-23
 - **Rename day.** Settings has a **Rename day** button: a popup asks for the new name, pre-filled with the current one.
   Renaming renames the Sheet tab and the day's column on the Drivers tab, and keeps it the active day if it was.
