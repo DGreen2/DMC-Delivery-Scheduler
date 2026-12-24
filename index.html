@@ -210,7 +210,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.11";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.12";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -847,7 +847,7 @@ function rosterChecks(ids, avail) {
   avail = avail || {};
   const act = S.drivers.filter(d => d.active || ids.includes(d.id));
   if (!act.length) return '<p class="notice">No drivers yet. Add them under Settings first.</p>';
-  return `<div class="rlist"><div class="rhead"><span></span><span>Available from</span><span>Until</span><span title="Orders per run (car capacity)">Per run</span></div>${act.map(d => { const on = ids.includes(d.id), av = avail[d.id] || {}, a = on && !av.from && !av.to ? { from: AVAIL_FROM, to: AVAIL_TO } : av; return `<div class="rrow"><label><input type="checkbox" data-rid="${d.id}" ${on ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label><input type="time" data-af="${d.id}" value="${esc(a.from || "")}" ${on ? "" : "disabled"}><input type="time" data-at="${d.id}" value="${esc(a.to || "")}" ${on ? "" : "disabled"}><input type="number" min="1" max="20" data-ac="${d.id}" title="Orders per run (car capacity)" value="${on ? esc(av.cap || defCap()) : ""}" ${on ? "" : "disabled"}></div>`; }).join("")}</div>`;
+  return `<div class="rlist"><div class="rhead"><span></span><span>Available from</span><span>Until</span><span title="Orders per run (car capacity)">Capacity per run</span></div>${act.map(d => { const on = ids.includes(d.id), av = avail[d.id] || {}, a = on && !av.from && !av.to ? { from: AVAIL_FROM, to: AVAIL_TO } : av; return `<div class="rrow"><label><input type="checkbox" data-rid="${d.id}" ${on ? "checked" : ""} style="width:auto"><span class="dot" style="background:${dColor(d.id)}"></span>${esc(d.name)}${d.active ? "" : " <small>(inactive)</small>"}</label><input type="time" data-af="${d.id}" value="${esc(a.from || "")}" ${on ? "" : "disabled"}><input type="time" data-at="${d.id}" value="${esc(a.to || "")}" ${on ? "" : "disabled"}><input type="number" min="1" max="20" data-ac="${d.id}" title="Orders per run (car capacity)" value="${on ? esc(av.cap || defCap()) : ""}" ${on ? "" : "disabled"}></div>`; }).join("")}</div>`;
 }
 const checkedRoster = root => [...root.querySelectorAll("[data-rid]:checked")].map(i => i.dataset.rid);
 const checkedAvail = root => { const o = {}; checkedRoster(root).forEach(id => { const f = root.querySelector(`[data-af="${id}"]`).value, t = root.querySelector(`[data-at="${id}"]`).value, c = parseInt(root.querySelector(`[data-ac="${id}"]`).value, 10); if (f || t || c) o[id] = { from: f, to: t, cap: c > 0 ? Math.min(c, 20) : "" }; }); return o; };
@@ -857,7 +857,7 @@ const capOf = id => Math.max(1, Math.round(+((S.avail[id] || {}).cap) || defCap(
 const availText = a => a && (a.from || a.to) ? (a.from && a.to ? fmt12(a.from) + "-" + fmt12(a.to) : a.from ? "from " + fmt12(a.from) : "until " + fmt12(a.to)) : "";
 function openRoster() {
   openModal(`<h3>Drivers working ${esc(S.day)}</h3>
-    <p style="margin:0;color:var(--mut);font-size:13px">Tick who works. Optionally set when each driver is available: auto-assign won't send them out before <b>from</b>, and wants them back at the store by <b>until</b>. Clear a box to leave that side open. <b>Per run</b> is how many orders that driver's car holds per run (default is the Settings value).</p>
+    <p style="margin:0;color:var(--mut);font-size:13px">Tick who works. Optionally set when each driver is available: auto-assign won't send them out before <b>from</b>, and wants them back at the store by <b>until</b>. Clear a box to leave that side open. <b>Capacity per run</b> is how many orders that driver's car holds per run (default is the Settings value).</p>
     ${rosterChecks(S.roster, S.avail)}
     <p style="color:var(--mut);font-size:13px">Need someone new? Add them under <b>Settings &gt; Drivers</b>, then tick them here.</p>
     <div class="foot"><button id="rCancel">Cancel</button><button class="pri" id="rSave">Save</button></div>`);
@@ -1100,24 +1100,25 @@ function openImport() {
     ${SCRIPT_URL ? "" : '<p style="margin:8px 0 0;font-size:14px">or <button id="iSample">Use sample data</button> <small style="color:var(--mut)">(the hosted file sample-deliveries.csv: 40 made-up deliveries)</small></p>'}
     <div id="iBody"></div>`);
   if (!SCRIPT_URL) $("iSample").onclick = async () => {
-    try { const r = await fetch("sample-deliveries.csv", { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); load(await r.text()); }
+    try { const r = await fetch("sample-deliveries.csv", { cache: "no-cache" }); if (!r.ok) throw new Error("HTTP " + r.status); load(await r.text(), "sample-deliveries"); }
     catch (err) { $("iBody").innerHTML = '<p class="notice">Could not load the sample file (' + esc(err.message) + ').</p>'; }
   };
-  $("iFile").onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text()); };
-  const load = text => {
+  $("iFile").onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text(), f.name.replace(/\.[^.]*$/, "")); };
+  const load = (text, fileName) => {
     const rows = parseCSV(text); if (rows.length < 2) { $("iBody").innerHTML = '<p class="notice">That file has no data rows.</p>'; return; }
     const headers = rows[0].map(h => String(h).trim()), data = rows.slice(1);
     let map = guessMapping(headers);
     let availNow = {};
-    let chosen = (S.day && S.roster.length) ? S.roster.filter(id => (drvById(id) || {}).active) : S.drivers.filter(d => d.active).map(d => d.id);   // pre-ticked: the last day's drivers
+    let chosen = [];   // nobody pre-ticked: the person importing chooses
     const draw = () => {
       const all = buildStops(data, map), stops = all.filter(isDel), skipped = all.length - stops.length;   // pickups are not imported
       $("iBody").innerHTML = `
-        <div class="row"><div><label>Name for this day's sheet tab</label><input id="iName" value="${esc($("iName") ? $("iName").value : today)}"></div></div>
+        <div class="row"><div><label>Name for this day's sheet tab</label><input id="iName" value="${esc($("iName") ? $("iName").value : (fileName || today))}"></div></div>
         <p style="margin:10px 0 2px"><b>${stops.length}</b> deliveries will be imported${skipped ? ` (<b>${skipped}</b> pickup${skipped === 1 ? "" : "s"} skipped)` : ""}. Check the column matching:</p>
         <div class="grid2">${IMPORT_FIELDS.map(([k, label]) => `<div><label>${label}</label><select data-k="${k}"><option value="-1">(none)</option>${headers.map((h, i) => `<option value="${i}" ${map[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
         <div class="tblwrap" style="margin-top:10px;max-height:220px"><table><thead><tr><th>Time</th><th>Type</th><th>Invoice</th><th>Customer</th><th>Address</th><th>Food</th><th>Pay</th><th>Tip</th></tr></thead><tbody>${stops.slice(0, 8).map(s => `<tr><td>${s.time ? fmt12(s.time) : '<span style="color:var(--bad)">?</span>'}</td><td>${s.type}</td><td>${esc(s.invoice)}</td><td>${esc(s.customer)}</td><td>${esc(s.address)}</td><td>${esc(s.food)}</td><td>${esc(s.prepaid)}</td><td>${esc(s.tip)}</td></tr>`).join("")}</tbody></table></div>
-        <p style="margin:12px 0 0"><b>Drivers working this day</b> <small style="color:var(--mut)">(pre-ticked from ${S.day ? esc(S.day) : "your active drivers"}; change anytime later)</small></p>
+        <p style="margin:12px 0 0"><b>Drivers working this day</b> </p>
+        <p style="margin:0 0 6px;color:var(--mut);font-size:13px">Tick the drivers working this day and enter their available hours (leave blank if there are no restrictions). Also enter each driver's capacity: how many orders they can take at once. You can change all of this later.</p>
         ${rosterChecks(chosen, availNow)}
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iGeo" checked style="width:auto"> Locate addresses on the map after importing (about 1 second each)</label>
         <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="iActive" ${S.days.length ? "" : "checked disabled"} style="width:auto"> Make this the active day (what drivers see)</label>

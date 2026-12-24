@@ -4,6 +4,10 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.12 - 2026-12-23
+- **Import CSV popup:** the day name is pre-filled from the file name (without `.csv`); no drivers are pre-ticked any more,
+  with a grey note explaining the driver section; the third column is now called **Capacity per run**.
+
 ## v1.11 - 2026-12-23
 - **Spinner while the server works.** Every save, update, lock, status change, load or refresh that talks to the Google Sheet
   now shows a "Saving..." / "Loading..." spinner over the page and blocks clicks until the reply arrives, so you know
