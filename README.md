@@ -16,7 +16,7 @@ has 40 made-up deliveries you can import.
 - One Sheet tab per delivery day; choose which day is *active* (what drivers see).
 - Sort the stop list by time, town, driver or customer; filter and search.
 - Finds each address on the map (OpenStreetMap) and shows every stop on a map, filterable by driver and run, with real road routes.
-- **Auto-assign:** splits stops among that day's drivers in runs of up to 3 orders, using real drive times, a
+- **Auto-assign:** splits stops among that day's drivers in runs of up to each driver's own capacity (default 3, set per driver per day), using real drive times, a
   "30 minutes early / 15 minutes late" window per delivery, per-stop time (hot food can take longer), and reload time at the store.
   Hand-assign any stop (it locks) and re-run to keep your choices.
 - Schedule view with live status: which runs are out and which stops are delivered.

@@ -18,6 +18,8 @@ You stay signed in on that device until you tap **Log out** (top right). The **F
 - **ACTIVE DAY badge** - shows when the day you are viewing is the one drivers see. If it is not active, a **Make active day** button appears.
 - **Refresh** - reloads from the Sheet. The page also refreshes itself every 20 seconds (except on Settings, so you don't lose what you're typing).
 - **Tabs:** Stops, Schedule, Map, Settings.
+- **Spinner:** whenever the page is saving or loading from the Google Sheet, a "Saving..." or "Loading..." spinner covers the screen and clicks are paused. Wait for it to disappear: that means the change is done. It can take a few seconds.
+- **Popups** close only with the **x** at the top right or the **Esc** key. Clicking outside a popup does nothing, so you will not lose what you typed.
 
 ## A typical day, start to finish
 1. **Create the day** - import a CSV (big days) or create an empty day (small days).
@@ -33,8 +35,8 @@ On the **Stops** tab tap **Import CSV**, then:
 1. Choose the invoice export file. (In demo mode you can also use the sample data.)
 2. Check the **column matching**. The app guesses which column is which (it recognizes the QuickBooks export headers).
    If a guess is wrong, pick the right column from the drop-down. A preview of the first rows is shown.
-3. Set the **name for the day** (defaults to today's date, e.g. `2026-12-24`). This becomes the Sheet tab name.
-4. Tick the **drivers working this day** (pre-ticked from the previous day) and optionally set their availability.
+3. Set the **name for the day**. It is pre-filled from the CSV file name (without `.csv`); change it if you like (for example `2026-12-24`). This becomes the Sheet tab name.
+4. Tick the **drivers working this day**. No one is pre-ticked, so you choose each time. Set their available hours (leave blank for no restriction) and their **Capacity per run** (how many orders they can take at once).
 5. Leave **Locate addresses on the map after importing** ticked (it takes about 1 second per address).
 6. Tick **Make this the active day** if drivers should see it right away.
 7. Tap **Import**.
@@ -60,7 +62,7 @@ On the Stops tab, tap **Edit drivers for this day**:
 - Optionally set **Available from** and **Until**. Ticking a driver pre-fills "from 8:00 AM" with no end time.
   Auto-assign will not send a driver out before their "from" time and wants them back at the store by their "until" time.
   Clear a box to leave that side open.
-- Set **Per run**: how many orders that driver's car holds in one run. Ticking a driver pre-fills 3 (the default from
+- Set **Capacity per run**: how many orders that driver's car holds in one run. Ticking a driver pre-fills 3 (the default from
   Settings); change it for a driver with a bigger or smaller vehicle. Auto-assign never gives that driver a run longer than this.
   It is set per driver **per day**, so a driver can carry 4 on one day and 2 on another.
 - Tap **Save**.
@@ -107,7 +109,7 @@ Tips:
 Click **🔒 Locked** to unlock it, or **🔓 Lock** to lock any assigned stop.
 
 **Automatically:** tap **Auto-assign drivers**. It splits the deliveries among that day's drivers in runs (up to each
-driver's own **Per run** limit), using real drive times, your early/late window, minutes at each stop, reload
+driver's own **Capacity per run** limit), using real drive times, your early/late window, minutes at each stop, reload
 time at the store, and each driver's availability. Only stops that have both a **location** and a **time** can be assigned.
 Two options:
 - **Keep stops I assigned by hand (🔒) on their driver** - re-running respects your locks.
@@ -137,7 +139,7 @@ Every located delivery as a pin (colour = driver, label = stop code), with the s
   Use **+ Add driver** for new people. **Untick Active instead of deleting** a driver, so old days keep their names.
   Renaming a driver updates every day.
 - **Store** - name and address of the start/return point, with a **Locate address** button for its latitude/longitude.
-- **Scheduling** - default orders per run (used to pre-fill each driver's **Per run** box), minutes per stop (cold and hot), how early/late is acceptable, traffic factor
+- **Scheduling** - default orders per run (used to pre-fill each driver's **Capacity per run** box), minutes per stop (cold and hot), how early/late is acceptable, traffic factor
   (multiplies map drive times), reload time at the store, and earliest departure.
 - **Admin passcode** - type a new one (at least 4 characters) to change it, or leave blank to keep the current one.
 - **Save settings** - saves drivers, store, scheduling and passcode. Remember to tap it.
@@ -161,6 +163,6 @@ Drivers only see the **active day**. To switch, select a day and tap **Make acti
 | Choose who is working and when | Stops > Edit drivers for this day |
 | Add a new driver | Settings > Drivers > + Add driver > Save settings |
 | Split stops into runs | Stops > Auto-assign drivers |
-| Set a driver's car capacity for a day | Stops > Edit drivers for this day > Per run |
+| Set a driver's car capacity for a day | Stops > Edit drivers for this day > Capacity per run |
 | Let drivers see a day | Day picker > Make active day |
 | See who has delivered what | Schedule tab |
