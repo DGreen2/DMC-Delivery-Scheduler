@@ -28,8 +28,7 @@ and needs a new Apps Script deployment version.
 ## v1.7 - 2026-12-23
 - **New empty day.** Settings has a **+ New empty day** button: name the day, choose its drivers and whether it is
   the active day, and it is created with no stops, ready for **+ Add stop**. No CSV needed for small days.
-- **Easier-to-see locks.** On the Stops tab a locked stop now has a blue "🔒 Locked" button and a blue-tinted row with a
-  blue edge; unlocked stops show a plain grey "🔓 Lock" button.
+- **Easier-to-see locks.** On the Stops tab a locked stop now has a blue "🔒 Locked" button; unlocked stops show a plain grey "🔓 Lock" button.
 - Added `USER-GUIDE.md` (admin and driver guides).
 - `Code.gs` unchanged (uses the existing import action with an empty stop list).
 

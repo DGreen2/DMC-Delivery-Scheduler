@@ -65,8 +65,6 @@ tr.grp td{background:#faf3ee;font-weight:600;color:var(--brand)}
 tr.warn td{background:#fff7ed}
 tr.late td.eta{color:var(--bad);font-weight:600}
 tr.done td{opacity:.55}
-tr.locked td{background:#eff6ff}
-tr.locked td:first-child{box-shadow:inset 4px 0 0 #2563eb}
 button.lk{padding:2px 8px;font-size:12px;font-weight:700;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#64748b;white-space:nowrap}
 button.lk.on{background:#2563eb;border-color:#1d4ed8;color:#fff}
 td.addr small,td small{color:var(--mut)}
@@ -754,7 +752,7 @@ function renderStops() {
   list.forEach(s => {
     if (f.sort === "town" && townOf(s) !== lastTown) { lastTown = townOf(s); rows += `<tr class="grp"><td colspan="11">${esc(lastTown || "(no town)")}</td></tr>`; }
     const del = isDel(s), late = del && s.eta && lateOf(s) > S.settings.lateMin;
-    const cls = [(del && !hasXY(s)) ? "warn" : "", late ? "late" : "", s.status === "delivered" ? "done" : "", del && s.driver && s.locked ? "locked" : ""].join(" ");
+    const cls = [(del && !hasXY(s)) ? "warn" : "", late ? "late" : "", s.status === "delivered" ? "done" : ""].join(" ");
     const drvSel = del ? `<select data-act="drv" data-id="${s.id}" style="max-width:110px"><option value="">—</option>${driverOpts(pickDrivers(s.driver), s.driver)}</select>${s.driver ? ` <button class="lk ${s.locked ? "on" : ""}" data-act="lock" data-id="${s.id}" title="${s.locked ? "Locked: stays with this driver when auto-assigning. Click to unlock." : "Unlocked: auto-assign may move this stop. Click to lock."}">${s.locked ? "🔒 Locked" : "🔓 Lock"}</button>` : ""}` : "<small>pickup</small>";
     const pay = (s.prepaid ? `<span class="badge ${/^paid|^pre/i.test(s.prepaid) ? "paid" : "collect"}">${esc(s.prepaid)}</span> ` : "") + (s.tip ? `<span class="badge tip">tip ${esc(s.tip)}</span>` : "");
     rows += `<tr class="${cls}"><td><b>${fmt12(s.time)}</b></td><td>${esc(s.invoice)}</td>

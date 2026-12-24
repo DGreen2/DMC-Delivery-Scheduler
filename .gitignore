@@ -3,3 +3,6 @@
 *.xlsx
 *.xls
 !sample-deliveries.csv
+
+# Word temporary lock files
+~$*
