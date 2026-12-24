@@ -22,6 +22,10 @@ label{display:block;font-size:12px;color:var(--mut);margin:8px 0 2px}
 .demo{background:#fff3cd;color:#664d03;padding:6px 12px;font-size:13px;text-align:center}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:10px;z-index:3000;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:.95}
+#spin{position:fixed;inset:0;z-index:2800;background:rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center}
+#spin>div{background:#222;color:#fff;padding:12px 20px;border-radius:12px;display:flex;align-items:center;gap:12px;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+#spin i{width:20px;height:20px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 #busy{position:fixed;top:0;left:0;right:0;background:var(--brand);color:#fff;text-align:center;padding:6px;z-index:2500;font-size:14px}
 /* home */
 .home{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}
@@ -92,8 +96,10 @@ h3.sh{margin:15px 0 0}
 .checks label{display:flex;gap:8px;align-items:center;margin:0;font-size:15px;color:var(--ink);padding:4px 0}
 /* modal */
 #modalRoot .back{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px}
-#modalRoot .modal{background:#fff;border-radius:12px;padding:16px;max-width:760px;width:100%}
-.modal h3{margin:0 0 8px}
+#modalRoot .modal{position:relative;background:#fff;border-radius:12px;padding:16px;max-width:760px;width:100%}
+.modal h3{margin:0 0 8px;padding-right:34px}
+.modal .mx{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:#eee;color:#333;font-size:20px;line-height:30px;cursor:pointer}
+.modal .mx:hover{background:#ddd}
 .modal .row{display:flex;gap:10px;flex-wrap:wrap}
 .modal .row>div{flex:1;min-width:150px}
 .modal input,.modal select,.modal textarea{width:100%}
@@ -128,6 +134,7 @@ h3.sh{margin:15px 0 0}
 <body>
 <div id="demoBanner" class="demo hidden"></div>
 <div id="busy" class="hidden"></div>
+<div id="spin" class="hidden"><div><i></i><span>Working…</span></div></div>
 <div id="toast"></div>
 
 <!-- HOME -->
@@ -203,7 +210,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.10";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.11";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -281,9 +288,12 @@ async function guard(fn) {
 function openModal(html) {
   closeModal();
   const d = document.createElement("div"); d.className = "back"; d.innerHTML = `<div class="modal">${html}</div>`;
-  d.addEventListener("mousedown", e => { if (e.target === d) closeModal(); });
+  /* Clicking outside the popup does NOT close it (it lost typed-in data on odd browsers); use the X or Esc. */
+  const x = document.createElement("button"); x.type = "button"; x.className = "mx"; x.title = "Close (Esc)"; x.setAttribute("aria-label", "Close"); x.textContent = "\u00d7";
+  x.onclick = closeModal; d.firstChild.prepend(x);
   $("modalRoot").appendChild(d); return d.firstChild;
 }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && modalOpen() && !spinCount) closeModal(); });
 function closeModal() { $("modalRoot").innerHTML = ""; }
 const modalOpen = () => !!$("modalRoot").firstChild;
 
@@ -307,7 +317,20 @@ function parseCSV(text) {
 }
 
 /* ---------------------------------------------------------------- api */
-async function api(action, data) {
+/* Spinner: any non-quiet call to the server shows a "Working..." overlay (after a short delay so fast replies don't flicker)
+   and blocks clicks until the reply arrives, so you know when a save is really done and can't double-submit. */
+let spinCount = 0, spinTimer = null;
+function spinStart(label) {
+  if (!spinCount++) { $("spin").querySelector("span").textContent = label; spinTimer = setTimeout(() => $("spin").classList.remove("hidden"), 200); }
+}
+function spinEnd() { if (--spinCount <= 0) { spinCount = 0; clearTimeout(spinTimer); $("spin").classList.add("hidden"); } }
+const READ_ACTIONS = { load: 1, info: 1, status: 1, runOut: 1 };
+async function api(action, data, quiet) {
+  if (quiet) return apiCall(action, data);
+  spinStart(READ_ACTIONS[action] ? "Loading…" : "Saving…");
+  try { return await apiCall(action, data); } finally { spinEnd(); }
+}
+async function apiCall(action, data) {
   const body = Object.assign({ role: S.role || "public", driver: S.driver, passcode: S.pass, action }, data || {});
   if (!SCRIPT_URL) return demoApi(body);
   const res = await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
@@ -692,7 +715,7 @@ function showAdmin() {
 async function refreshAdmin(quiet) {
   await guard(async () => {
     const before = JSON.stringify(S.stops);
-    applyAdmin(await api("load", { day: S.day }));
+    applyAdmin(await api("load", { day: S.day }, quiet));
     if (!quiet || before !== JSON.stringify(S.stops)) renderAdmin();
     if (!quiet) toast("Refreshed");
   });
@@ -1229,7 +1252,7 @@ function showDriver() {
 async function refreshDriver(quiet) {
   await guard(async () => {
     const before = JSON.stringify(S.stops);
-    applyDriver(await api("load"));
+    applyDriver(await api("load", null, quiet));
     if (!quiet || before !== JSON.stringify(S.stops)) renderDriver();
     if (!quiet) toast("Refreshed");
   });

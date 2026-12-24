@@ -4,6 +4,14 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.11 - 2026-12-23
+- **Spinner while the server works.** Every save, update, lock, status change, load or refresh that talks to the Google Sheet
+  now shows a "Saving..." / "Loading..." spinner over the page and blocks clicks until the reply arrives, so you know
+  when it is really done and can't double-click. It appears after a fraction of a second so quick replies don't flicker.
+  The automatic 20-second background refresh stays silent. Front end only: no `Code.gs` change.
+- **Popups only close with the X (top right) or the Esc key.** Clicking outside a popup no longer closes it, so nothing
+  typed in is lost by a stray click (e.g. beside the scroll bar in older browsers like AOL Desktop Gold).
+
 ## v1.10 - 2026-12-23
 - **Schedule tab printing:** **Print full schedule** (as before) and **Print each driver (1 page each)**, which prints
   one page per driver with the day name on top (unassigned stops are left out of that version).
