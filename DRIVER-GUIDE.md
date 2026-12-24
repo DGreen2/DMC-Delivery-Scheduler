@@ -16,7 +16,7 @@ You stay signed in on your phone until you tap **Log out**.
 
 ## Your screen
 - Your name and the **day** are at the top. If it says "no active day", the office hasn't published the day yet.
-- **Refresh** reloads your stops (it also refreshes on its own every 20 seconds). Use it if the office has changed something.
+- **Refresh** reloads your stops (it also checks for changes on its own every 8 seconds). When you tap **Delivered** the screen updates at once and a small "Saving…" tag shows at the top right until it is stored. Use it if the office has changed something.
 - When you tap **Out**, **Delivered** or **Undo**, a spinner appears for a few seconds while it saves. Wait until it disappears before tapping again.
 - Two tabs: **Stops** (your list) and **Map**.
 - You only see **your own** stops.

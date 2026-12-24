@@ -1,5 +1,5 @@
 /**
- * DMC Delivery Scheduler - Apps Script backend  (API version 5)
+ * DMC Delivery Scheduler - Apps Script backend  (API version 6)
  *
  * Bound to a Google Sheet (Extensions > Apps Script). Tabs:
  *   Drivers   - the master list of drivers: Driver ID, Name, Passcode, Active, then one "Day: <name>" column per
@@ -14,12 +14,25 @@
  * Other settings (capacity, depot, active day...) live in the SETTINGS script property and are edited from
  * the admin page.
  *
+ * Speed (API v6)
+ *   - Reads (info / login / load) take no lock and use CacheService for the slow-changing data (drivers, settings,
+ *     list of days, admin passcode). Writes take the lock, bypass the cache and clear it when done.
+ *   - Every write bumps a change counter ("ver"). The page polls the cheap "ping" action (no Sheet access) and only
+ *     does a full load when the counter changed.
+ *   - onEdit() bumps the counter when someone edits the Sheet by hand, so manual edits show up too.
+ *   - Responses include ms (time spent in the script) and lockMs (time spent waiting for the lock).
+ *
  * v2 migration: the first request after deploying this version creates the Drivers tab from the old
  * driver names (SETTINGS) and passcodes (DRIVER_n_PASSCODE properties), ticks them for every existing day,
  * and then removes the old DRIVER_n_PASSCODE properties.
  */
 
-const API_VERSION = 5;
+const API_VERSION = 6;
+const READ_ACTIONS = { info: 1, login: 1, load: 1 };   // answered without the lock when the caches are warm
+const NEED_LOCK = { needLock: true };                  // thrown by a lock-free read that has to hit the Sheet
+const CACHE_TTL = 300;                                 // seconds; also cleared on every write and manual edit
+const CACHE_KEYS = ['drivers', 'settings', 'days', 'adminpass'];
+const CTX = { held: false, nocache: false, authed: false };   // per-execution state
 const DRIVERS_SHEET = 'Drivers';
 const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
 const DAY_PREFIX = 'Day: ';
@@ -52,6 +65,7 @@ function doGet() {
 }
 
 function doPost(e) {
+  const t0 = Date.now();
   let req;
   try {
     req = JSON.parse(e.postData.contents);
@@ -59,23 +73,97 @@ function doPost(e) {
     return json_({ ok: false, error: 'Bad request' });
   }
 
-  const lock = LockService.getScriptLock();
-  let locked = false;
-  try {
-    lock.waitLock(20000);
-    locked = true;
-    // Public: the home page needs driver names (no passcode).
-    if (req.action === 'info') return json_(info_());
+  // Cheap change check: no auth, no lock, no Sheet access.
+  if (req.action === 'ping') return json_({ ok: true, apiVersion: API_VERSION, ver: getVer_(), ms: Date.now() - t0 });
 
-    const who = auth_(req);
-    if (!who) return json_({ ok: false, error: 'auth' });
-    const out = who.role === 'admin' ? admin_(req) : driver_(req, who.driver);
-    return json_(out);
-  } catch (err) {
-    return json_({ ok: false, error: String(err.message || err) });
-  } finally {
-    if (locked) lock.releaseLock();
+  const isRead = !!READ_ACTIONS[req.action];
+  let out = null, waited = 0;
+
+  if (isRead) {   // lock-free attempt; falls through to the locked path if a cache is cold
+    try {
+      const v = getVer_();   // read the counter first: if a write lands mid-read the page just reloads once more
+      out = handle_(req);
+      if (out && out.ok) out.ver = v;
+    } catch (err) {
+      if (err !== NEED_LOCK) out = { ok: false, error: String(err.message || err) }; else out = null;
+    }
   }
+
+  if (!out) {
+    const lock = LockService.getScriptLock();
+    const w0 = Date.now();
+    try {
+      lock.waitLock(20000);
+    } catch (err) {
+      return json_({ ok: false, error: 'The server is busy. Try again in a moment.' });
+    }
+    waited = Date.now() - w0;
+    CTX.held = true;
+    CTX.nocache = !isRead;
+    try {
+      const v = isRead ? getVer_() : null;
+      out = handle_(req);
+      if (isRead && out && out.ok) out.ver = v;
+    } catch (err) {
+      out = { ok: false, error: String(err.message || err) };
+    } finally {
+      if (!isRead && CTX.authed) {
+        const nv = touch_();
+        if (out && out.ok) out.ver = nv;
+      }
+      lock.releaseLock();
+    }
+  }
+
+  out.ms = Date.now() - t0;
+  out.lockMs = waited;
+  console.log(req.action + ' ' + out.ms + 'ms' + (waited > 100 ? ' (waited ' + waited + 'ms for the lock)' : ''));
+  return json_(out);
+}
+
+function handle_(req) {
+  if (req.action === 'info') return info_();   // public: the home page needs driver names (no passcode)
+  const who = auth_(req);
+  if (!who) return { ok: false, error: 'auth' };
+  CTX.authed = true;
+  return who.role === 'admin' ? admin_(req) : driver_(req, who.driver);
+}
+
+// ---------- change counter + cache ----------
+
+function getVer_() {
+  const c = CacheService.getScriptCache();
+  let v = c.get('ver');
+  if (!v) {
+    v = PropertiesService.getScriptProperties().getProperty('VER') || '0';
+    c.put('ver', v, CTX.held ? 21600 : 30);   // short TTL without the lock, so a lost race can't stick
+  }
+  return v;
+}
+
+// Call after any change to the data (the lock is held, or it is a manual Sheet edit).
+function touch_() {
+  const v = String(Date.now());
+  PropertiesService.getScriptProperties().setProperty('VER', v);
+  const c = CacheService.getScriptCache();
+  c.removeAll(CACHE_KEYS);
+  c.put('ver', v, 21600);
+  return v;
+}
+
+// Simple trigger: runs when a person edits the Sheet by hand (not when this script writes).
+function onEdit() { touch_(); }
+
+// Returns the cached value, or builds it. Building touches the Sheet, so a lock-free read bails out to the locked path.
+function cached_(key, build) {
+  if (!CTX.nocache) {
+    const hit = CacheService.getScriptCache().get(key);
+    if (hit !== null) return JSON.parse(hit);
+  }
+  if (!CTX.held) throw NEED_LOCK;
+  const v = build();
+  if (!CTX.nocache) { try { CacheService.getScriptCache().put(key, JSON.stringify(v), CACHE_TTL); } catch (err) { } }
+  return v;
 }
 
 // ---------- auth + settings ----------
@@ -84,7 +172,7 @@ function auth_(req) {
   const pass = String(req.passcode || '').trim();
   if (!pass) return null;
   if (req.role === 'admin') {
-    const a = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE');
+    const a = cached_('adminpass', function () { return { v: PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '' }; }).v;
     return a && pass === a ? { role: 'admin' } : null;
   }
   if (req.role === 'driver') {
@@ -100,10 +188,12 @@ function rawSettings_() {
 }
 
 function settings_() {
-  const saved = rawSettings_();
-  const out = {};
-  Object.keys(DEFAULTS).forEach(function (k) { out[k] = saved[k] !== undefined ? saved[k] : DEFAULTS[k]; });
-  return out;
+  return cached_('settings', function () {
+    const saved = rawSettings_();
+    const out = {};
+    Object.keys(DEFAULTS).forEach(function (k) { out[k] = saved[k] !== undefined ? saved[k] : DEFAULTS[k]; });
+    return out;
+  });
 }
 
 function saveSettings_(s) {
@@ -170,7 +260,12 @@ function migrateLegacyDrivers_(sh) {
 }
 
 // Returns { sh, drivers:[{id,name,passcode,active,row,days:{dayName:true}}], dayCols:{dayName:colIndex(1-based)} }
+// (sh is looked up only when used, so the cached copy needs no Sheet access)
 function readDrivers_() {
+  const data = cached_('drivers', readDriversRaw_);
+  return Object.defineProperty(data, 'sh', { get: driversSheet_, enumerable: false });
+}
+function readDriversRaw_() {
   const sh = driversSheet_();
   const last = sh.getLastRow(), lastCol = Math.max(sh.getLastColumn(), DRIVER_HEADERS.length);
   const vals = sh.getRange(1, 1, Math.max(last, 1), lastCol).getValues();
@@ -193,7 +288,7 @@ function readDrivers_() {
       active: isActive_(row[3]), row: r + 1, days: days
     });
   }
-  return { sh: sh, drivers: drivers, dayCols: dayCols };
+  return { drivers: drivers, dayCols: dayCols };
 }
 
 function rosterFor_(rd, day) {
@@ -321,20 +416,22 @@ function admin_(req) {
 
     case 'update': {
       const sh = daySheet_(req.day);
-      const stops = readStops_(sh);
+      const rs = readStopsRows_(sh), stops = rs.stops;
       const known = {};
       readDrivers_().drivers.forEach(function (d) { known[d.id] = true; });
-      const byId = {};
-      stops.forEach(function (st) { byId[st.id] = st; });
+      const at = {};
+      stops.forEach(function (st, i) { at[st.id] = i; });
+      const touched = {};
       (req.patches || []).forEach(function (p) {
-        const st = byId[p.id];
-        if (!st) return;
+        const i = at[p.id];
+        if (i === undefined) return;
         const patch = clean_(p.patch || {});
         if (patch.driver && !known[patch.driver]) throw new Error('Unknown driver.');
-        applyPatch_(st, patch);
+        applyPatch_(stops[i], patch);
+        touched[i] = true;
       });
-      writeStops_(sh, stops);
-      return adminLoad_(req.day);
+      writeRows_(sh, stops, rs.rows, Object.keys(touched).map(Number));
+      return adminLoad_(req.day, stops);
     }
 
     case 'add': {
@@ -343,17 +440,20 @@ function admin_(req) {
       const st = blank_();
       Object.assign(st, clean_(req.stop || {}));
       st.id = Utilities.getUuid();
+      const row = sh.getRange(sh.getLastRow() + 1, 1, 1, HEADERS.length);   // append just the new row
+      row.setNumberFormat('@');
+      row.setValues([FIELDS.map(function (f) { return st[f] || ''; })]);
       stops.push(st);
-      writeStops_(sh, stops);
-      return adminLoad_(req.day);
+      return adminLoad_(req.day, stops);
     }
 
     case 'delete': {
       const sh = daySheet_(req.day);
       const gone = {};
       (req.ids || []).forEach(function (id) { gone[id] = true; });
-      writeStops_(sh, readStops_(sh).filter(function (st) { return !gone[st.id]; }));
-      return adminLoad_(req.day);
+      const left = readStops_(sh).filter(function (st) { return !gone[st.id]; });
+      writeStops_(sh, left);
+      return adminLoad_(req.day, left);
     }
 
     case 'setActive': {
@@ -430,7 +530,7 @@ function admin_(req) {
   }
 }
 
-function adminLoad_(day) {
+function adminLoad_(day, stopsNow) {   // stopsNow: the day's stops when the caller already has them in memory
   const s = settings_();
   const days = listDays_();
   day = day || s.activeDay || days[0] || '';
@@ -439,7 +539,7 @@ function adminLoad_(day) {
   return {
     ok: true, role: 'admin', apiVersion: API_VERSION, settings: s, days: days, day: day,
     drivers: publicDrivers_(rd), roster: day ? rosterFor_(rd, day) : [], avail: day ? availFor_(rd, day) : {},
-    stops: day ? readStops_(daySheet_(day)) : []
+    stops: day ? (stopsNow || readStops_(daySheet_(day))) : []
   };
 }
 
@@ -450,33 +550,35 @@ function driver_(req, id) {
   const day = s.activeDay;
   const sh = day ? SpreadsheetApp.getActiveSpreadsheet().getSheetByName(day) : null;
   const me = readDrivers_().drivers.filter(function (d) { return d.id === id; })[0];
+  let stops = null;
 
   if (req.action === 'status' || req.action === 'runOut') {
     if (!sh) throw new Error('No active day.');
-    const stops = readStops_(sh);
-    let changed = false;
+    const rs = readStopsRows_(sh);
+    stops = rs.stops;
+    const touched = [];
     if (req.action === 'status') {
       const status = String(req.status || '');
       if (['', 'out', 'delivered'].indexOf(status) < 0) throw new Error('Bad status');
-      stops.forEach(function (st) {
-        if (st.id === req.id && String(st.driver) === id) { setStatus_(st, status); changed = true; }
+      const want = {};
+      (Array.isArray(req.ids) ? req.ids : [req.id]).forEach(function (x) { want[String(x)] = true; });
+      stops.forEach(function (st, i) {
+        if (want[st.id] && String(st.driver) === id) { setStatus_(st, status); touched.push(i); }
       });
-      if (!changed) throw new Error('Stop not found.');
+      if (!touched.length) throw new Error('Stop not found.');
     } else {
-      stops.forEach(function (st) {
-        if (String(st.driver) === id && String(st.run) === String(req.run) && !st.status) {
-          setStatus_(st, 'out');
-          changed = true;
-        }
+      stops.forEach(function (st, i) {
+        if (String(st.driver) === id && String(st.run) === String(req.run) && !st.status) { setStatus_(st, 'out'); touched.push(i); }
       });
     }
-    if (changed) writeStops_(sh, stops);
+    if (touched.length) writeRows_(sh, stops, rs.rows, touched);
   }
 
   // 'login' / 'load' / after an update: return this driver's stops
-  const mine = sh ? readStops_(sh).filter(function (st) {
+  if (stops === null && sh) stops = readStops_(sh);
+  const mine = (stops || []).filter(function (st) {
     return String(st.driver) === id && st.type !== 'Pickup';
-  }) : [];
+  });
   mine.sort(function (a, b) {
     return (Number(a.run) || 999) - (Number(b.run) || 999) || (Number(a.seq) || 999) - (Number(b.seq) || 999);
   });
@@ -514,7 +616,9 @@ function isDay_(sh) {
 }
 
 function listDays_() {
-  return SpreadsheetApp.getActiveSpreadsheet().getSheets().filter(isDay_).map(function (sh) { return sh.getName(); });
+  return cached_('days', function () {
+    return SpreadsheetApp.getActiveSpreadsheet().getSheets().filter(isDay_).map(function (sh) { return sh.getName(); });
+  });
 }
 
 function daySheet_(name) {
@@ -562,29 +666,52 @@ function cell_(v, field) {
   return v === null || v === undefined ? '' : String(v);
 }
 
-function readStops_(sh) {
+// Returns { stops, rows } where rows[i] is the Sheet row number of stops[i].
+function readStopsRows_(sh) {
   const last = sh.getLastRow();
-  if (last < 2) return [];
+  if (last < 2) return { stops: [], rows: [] };
   const values = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
-  const stops = [];
+  const stops = [], rows = [];
   let dirty = false;
-  values.forEach(function (row) {
+  values.forEach(function (row, i) {
     if (row.every(function (c) { return c === '' || c === null; })) return;
     if (!row[0]) { row[0] = Utilities.getUuid(); dirty = true; }  // rows typed directly into the Sheet
     const st = {};
-    FIELDS.forEach(function (f, i) { st[f] = cell_(row[i], f); });
+    FIELDS.forEach(function (f, k) { st[f] = cell_(row[k], f); });
     stops.push(st);
+    rows.push(i + 2);
   });
-  if (dirty) writeStops_(sh, stops);
-  return stops;
+  if (dirty) {
+    if (!CTX.held) throw NEED_LOCK;   // a lock-free read must not write
+    writeStops_(sh, stops);
+    return { stops: stops, rows: stops.map(function (st, i) { return i + 2; }) };
+  }
+  return { stops: stops, rows: rows };
+}
+
+function readStops_(sh) {
+  return readStopsRows_(sh).stops;
 }
 
 // Writes everything as plain text so Sheets never reinterprets times, phones or invoice numbers.
+// New rows are written first and only leftover old rows are cleared, so a reader never sees an empty day.
 function writeStops_(sh, stops) {
   const last = sh.getLastRow();
-  if (last > 1) sh.getRange(2, 1, last - 1, HEADERS.length).clearContent();
-  if (!stops.length) return;
-  const range = sh.getRange(2, 1, stops.length, HEADERS.length);
-  range.setNumberFormat('@');
-  range.setValues(stops.map(function (st) { return FIELDS.map(function (f) { return st[f] || ''; }); }));
+  if (stops.length) {
+    const range = sh.getRange(2, 1, stops.length, HEADERS.length);
+    range.setNumberFormat('@');
+    range.setValues(stops.map(function (st) { return FIELDS.map(function (f) { return st[f] || ''; }); }));
+  }
+  if (last > stops.length + 1) sh.getRange(stops.length + 2, 1, last - stops.length - 1, HEADERS.length).clearContent();
+}
+
+// Writes only the changed stops (idxs are indexes into stops); a big change is cheaper as one write.
+function writeRows_(sh, stops, rows, idxs) {
+  if (!idxs.length) return;
+  if (idxs.length > 5) { writeStops_(sh, stops); return; }
+  idxs.forEach(function (i) {
+    const range = sh.getRange(rows[i], 1, 1, HEADERS.length);
+    range.setNumberFormat('@');
+    range.setValues([FIELDS.map(function (f) { return stops[i][f] || ''; })]);
+  });
 }

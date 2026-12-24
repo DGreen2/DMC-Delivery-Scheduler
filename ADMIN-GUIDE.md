@@ -16,7 +16,7 @@ You stay signed in on that device until you tap **Log out** (top right). The **F
 ## The screen at a glance
 - **Day picker** (top left) - choose which delivery day you are looking at. Every day is its own tab in the Google Sheet.
 - **ACTIVE DAY badge** - shows when the day you are viewing is the one drivers see. If it is not active, a **Make active day** button appears.
-- **Refresh** - reloads from the Sheet. The page also refreshes itself every 20 seconds (except on Settings, so you don't lose what you're typing).
+- **Refresh** - reloads from the Sheet. The page also checks for changes every 8 seconds and updates itself when something changed, for example when a driver marks a stop delivered (except on Settings, so you don't lose what you're typing). While a save is running a spinner covers the page; wait for it to disappear.
 - **Tabs:** Stops, Schedule, Map, Settings.
 - **Spinner:** whenever the page is saving or loading from the Google Sheet, a "Saving..." or "Loading..." spinner covers the screen and clicks are paused. Wait for it to disappear: that means the change is done. It can take a few seconds.
 - **Popups** close only with the **x** at the top right or the **Esc** key. Clicking outside a popup does nothing, so you will not lose what you typed.

@@ -26,6 +26,7 @@ label{display:block;font-size:12px;color:var(--mut);margin:8px 0 2px}
 #spin>div{background:#222;color:#fff;padding:12px 20px;border-radius:12px;display:flex;align-items:center;gap:12px;font-size:15px;box-shadow:0 4px 18px rgba(0,0,0,.3)}
 #spin i{width:20px;height:20px;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+#sync{position:fixed;top:8px;right:8px;z-index:2400;background:#222;color:#fff;font-size:13px;padding:4px 10px;border-radius:14px;opacity:.9;pointer-events:none}
 #busy{position:fixed;top:0;left:0;right:0;background:var(--brand);color:#fff;text-align:center;padding:6px;z-index:2500;font-size:14px}
 /* home */
 .home{max-width:420px;margin:0 auto;padding:48px 20px;text-align:center}
@@ -134,6 +135,7 @@ h3.sh{margin:15px 0 0}
 <body>
 <div id="demoBanner" class="demo hidden"></div>
 <div id="busy" class="hidden"></div>
+<div id="sync" class="hidden">Saving…</div>
 <div id="spin" class="hidden"><div><i></i><span>Working…</span></div></div>
 <div id="toast"></div>
 
@@ -210,7 +212,7 @@ h3.sh{margin:15px 0 0}
 const LIVE_URL = "https://script.google.com/macros/s/AKfycbySl1sLLygnyh97xXRTFwIUCppuhvEqTP2nQ-0jTkmdssm_fd6MSsf7mm-i5slLFXSXEQ/exec";
 const SCRIPT_URL = /[?&]demo\b/.test(location.search) ? "" : LIVE_URL;   // add ?demo to the page address for a practice mode with fake data
 const SESSION_KEY = SCRIPT_URL ? "dmc_session" : "dmc_session_demo";
-const APP_VERSION = "v1.12";   // bump on every change and add a line to CHANGELOG.md
+const APP_VERSION = "v1.13";   // bump on every change and add a line to CHANGELOG.md
 
 const OSRM = "https://router.project-osrm.org";
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
@@ -324,24 +326,37 @@ function spinStart(label) {
   if (!spinCount++) { $("spin").querySelector("span").textContent = label; spinTimer = setTimeout(() => $("spin").classList.remove("hidden"), 200); }
 }
 function spinEnd() { if (--spinCount <= 0) { spinCount = 0; clearTimeout(spinTimer); $("spin").classList.add("hidden"); } }
-const READ_ACTIONS = { load: 1, info: 1, status: 1, runOut: 1 };
+const READ_ACTIONS = { load: 1, info: 1, ping: 1 };
 async function api(action, data, quiet) {
   if (quiet) return apiCall(action, data);
   spinStart(READ_ACTIONS[action] ? "Loading…" : "Saving…");
   try { return await apiCall(action, data); } finally { spinEnd(); }
 }
+/* Timing log: every server call records total round trip, time inside the script, and lock wait (see Settings > API timing). */
+const TIMING = [];
+function logTiming(action, total, out, failed) {
+  const e = { action, total: Math.round(total), server: out && out.ms != null ? out.ms : null, lock: out && out.lockMs ? out.lockMs : 0, failed: !!failed, at: Date.now() };
+  TIMING.push(e); if (TIMING.length > 2000) TIMING.shift();
+  if (action !== "ping") console.log("[DMC api] " + action + " " + e.total + " ms" + (e.server != null ? " (script " + e.server + " ms" + (e.lock > 100 ? ", lock wait " + e.lock + " ms" : "") + ", network+startup " + Math.max(0, e.total - e.server) + " ms)" : ""));
+}
 async function apiCall(action, data) {
   const body = Object.assign({ role: S.role || "public", driver: S.driver, passcode: S.pass, action }, data || {});
-  if (!SCRIPT_URL) return demoApi(body);
-  const res = await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
-  let out; try { out = await res.json(); } catch (e) { throw new Error("Could not reach the server. Check SCRIPT_URL / deployment access."); }
-  if (out.ok && (out.apiVersion || 0) < API_VERSION && body.action !== "status" && body.action !== "runOut") throw new Error("The Google Sheet script is out of date. Paste the newest Code.gs into Apps Script and deploy a new version (see SETUP.md).");
+  const t0 = performance.now();
+  if (!SCRIPT_URL) { const r = await demoApi(body); if (r && r.ver !== undefined && action !== "ping" && action !== "info") S.ver = r.ver; logTiming(action, performance.now() - t0, r); return r; }
+  let res, out;
+  try {
+    res = await fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+    try { out = await res.json(); } catch (e) { throw new Error("Could not reach the server. Check SCRIPT_URL / deployment access."); }
+  } catch (e) { logTiming(action, performance.now() - t0, null, true); throw e; }
+  logTiming(action, performance.now() - t0, out, !out.ok);
+  if (out.ok && out.ver !== undefined && action !== "ping" && action !== "info") S.ver = out.ver;   // what this page now has
+  if (out.ok && (out.apiVersion || 0) < API_VERSION) throw new Error("The Google Sheet script is out of date. Paste the newest Code.gs into Apps Script and deploy a new version (see SETUP.md).");
   if (!out.ok) { const e = new Error(out.error === "auth" ? "Wrong passcode" : out.error); e.auth = out.error === "auth"; throw e; }
   return out;
 }
 
 /* ---------------------------------------------------------------- demo backend (mirrors Code.gs, API version 3) */
-const API_VERSION = 5;
+const API_VERSION = 6;
 const DEMO_KEY = "dmc_demo_v2";
 function demoState() {
   let d; try { d = JSON.parse(localStorage.getItem(DEMO_KEY)); } catch (e) { }
@@ -359,8 +374,15 @@ function demoState() {
     drivers: [1, 2, 3, 4, 5].map(i => ({ id: String(i), name: "Driver " + i, passcode: String(i).repeat(4), active: true }))
   };
 }
+const demoVer = () => localStorage.getItem("dmc_demo_ver") || "0";
 async function demoApi(b) {
-  const d = demoState(), s = d.settings, save = () => localStorage.setItem(DEMO_KEY, JSON.stringify(d));
+  if (b.action === "ping") return { ok: true, apiVersion: API_VERSION, ver: demoVer() };
+  const v = demoVer(), r = await demoApiInner(b);
+  if (r && r.ok && b.action !== "info") r.ver = b.action === "load" || b.action === "login" ? v : demoVer();
+  return r;
+}
+async function demoApiInner(b) {
+  const d = demoState(), s = d.settings, save = () => { localStorage.setItem(DEMO_KEY, JSON.stringify(d)); localStorage.setItem("dmc_demo_ver", String(Date.now())); };
   const depot = { name: s.depotName, address: s.depotAddress, lat: s.depotLat, lng: s.depotLng };
   d.avail = d.avail || {};
   const rosterOf = day => d.roster[day] || [];
@@ -388,8 +410,8 @@ async function demoApi(b) {
   if (who.role === "driver") {
     const stops = d.days[s.activeDay] || [];
     if (b.action === "status") {
-      const st = stops.find(x => x.id === b.id && String(x.driver) === who.driver); if (!st) throw new Error("Stop not found.");
-      setStatus(st, b.status || ""); save();
+      const want = Array.isArray(b.ids) ? b.ids : [b.id], hit = stops.filter(x => want.includes(x.id) && String(x.driver) === who.driver); if (!hit.length) throw new Error("Stop not found.");
+      hit.forEach(st => setStatus(st, b.status || "")); save();
     } else if (b.action === "runOut") {
       stops.forEach(x => { if (String(x.driver) === who.driver && String(x.run) === String(b.run) && !x.status) setStatus(x, "out"); }); save();
     }
@@ -710,7 +732,12 @@ function showAdmin() {
   $("home").classList.add("hidden"); $("driver").classList.add("hidden"); $("admin").classList.remove("hidden");
   renderAdmin();
   clearInterval(S.poll);
-  S.poll = setInterval(() => { if (S.role === "admin" && !modalOpen() && !busyCount && S.tab !== "settings" && !document.hidden) refreshAdmin(true); }, 20000);
+  S.poll = setInterval(() => { if (S.role === "admin" && !modalOpen() && !busyCount && !spinCount && S.tab !== "settings" && !document.hidden) pollAdmin(); }, POLL_MS);
+}
+/* Polling: ask the server for its cheap change counter and only do a full load when it differs from ours. */
+const POLL_MS = 8000;
+async function pollAdmin() {
+  await guard(async () => { const p = await api("ping", null, true); if (p.ver !== S.ver) await refreshAdmin(true); });
 }
 async function refreshAdmin(quiet) {
   await guard(async () => {
@@ -1146,6 +1173,18 @@ function openImport() {
   };
 }
 
+function openTiming() {
+  const by = {};
+  TIMING.forEach(t => { const g = by[t.action] = by[t.action] || { n: 0, tot: 0, max: 0, srv: 0, ns: 0, lock: 0, fail: 0 }; g.n++; g.tot += t.total; g.max = Math.max(g.max, t.total); if (t.server != null) { g.srv += t.server; g.ns++; g.lock += t.lock; } if (t.failed) g.fail++; });
+  const rows = Object.keys(by).sort().map(k => { const g = by[k]; return `<tr><td>${esc(k)}</td><td>${g.n}</td><td>${Math.round(g.tot / g.n)}</td><td>${Math.round(g.max)}</td><td>${g.ns ? Math.round(g.srv / g.ns) : "-"}</td><td>${g.ns ? Math.round(g.lock / g.ns) : "-"}</td><td>${g.fail || ""}</td></tr>`; }).join("");
+  const last = TIMING.filter(t => t.action !== "ping").slice(-12).reverse().map(t => `<tr><td>${new Date(t.at).toLocaleTimeString()}</td><td>${esc(t.action)}</td><td>${Math.round(t.total)}</td><td>${t.server != null ? t.server : "-"}</td><td>${t.lock || ""}</td><td>${t.failed ? "failed" : ""}</td></tr>`).join("");
+  openModal(`<h3>API timing (this page since it was opened)</h3>
+    <p style="margin:0 0 8px;color:var(--mut);font-size:13px">Times in milliseconds. <b>Total</b> is what you waited; <b>Script</b> is time inside Apps Script; the difference is network and Apps Script start-up. <b>Lock</b> is time spent waiting behind other requests.</p>
+    ${rows ? `<div class="tblwrap"><table><thead><tr><th>Action</th><th>Calls</th><th>Avg total</th><th>Max total</th><th>Avg script</th><th>Avg lock</th><th>Failed</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p style="margin:12px 0 4px"><b>Latest calls</b></p><div class="tblwrap"><table><thead><tr><th>Time</th><th>Action</th><th>Total</th><th>Script</th><th>Lock</th><th></th></tr></thead><tbody>${last}</tbody></table></div>` : "<p>No calls yet.</p>"}
+    <div class="foot"><button id="tClose">Close</button></div>`);
+  $("tClose").onclick = closeModal;
+}
 function openNewDay() {
   const d = new Date(), today = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
   const chosen = (S.day && S.roster.length) ? S.roster.filter(id => (drvById(id) || {}).active) : S.drivers.filter(x => x.active).map(x => x.id);
@@ -1213,7 +1252,7 @@ function renderSettings() {
     </div>
     <h3 class="sh">Admin passcode</h3>
     <div class="row"><div><label>New admin passcode (leave blank to keep current)</label><input id="sAdminPass" autocomplete="off"></div></div>
-    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><button id="sNewDay">+ New empty day</button><button id="sRename" ${S.day ? "" : "disabled"}>Rename day</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
+    <div class="bar" style="margin-top:14px"><button class="pri" id="sSave">Save settings</button><button id="sNewDay">+ New empty day</button><button id="sRename" ${S.day ? "" : "disabled"}>Rename day</button><button id="sTiming">API timing</button><span style="flex:1"></span><button class="danger" id="sDelDay" ${S.day ? "" : "disabled"}>Delete day "${esc(S.day)}"</button></div>
     <p style="color:var(--mut);font-size:13px">Existing stops keep the "minutes at stop" they were imported with; new settings apply to future imports. Edit a stop to change its own time.</p>`;
   const readDrivers = () => [...document.querySelectorAll("#drvRows [data-row]")].map(r => ({
     id: r.querySelector('[data-f=name]').dataset.did, name: r.querySelector("[data-f=name]").value.trim(),
@@ -1239,6 +1278,7 @@ function renderSettings() {
   });
   $("sNewDay").onclick = openNewDay;
   $("sRename").onclick = openRenameDay;
+  $("sTiming").onclick = openTiming;
   $("sDelDay").onclick = () => { if (confirm('Permanently delete the day "' + S.day + '" and all its stops?')) guard(async () => { applyAdmin(await api("deleteDay", { day: S.day })); renderAdmin(); toast("Day deleted"); }); };
 }
 
@@ -1248,7 +1288,10 @@ function showDriver() {
   $("home").classList.add("hidden"); $("admin").classList.add("hidden"); $("driver").classList.remove("hidden");
   renderDriver();
   clearInterval(S.poll);
-  S.poll = setInterval(() => { if (S.role === "driver" && !document.hidden) refreshDriver(true); }, 20000);
+  S.poll = setInterval(() => { if (S.role === "driver" && !document.hidden && !drvPending) pollDriver(); }, POLL_MS);
+}
+async function pollDriver() {
+  await guard(async () => { const p = await api("ping", null, true); if (p.ver !== S.ver && !drvPending) await refreshDriver(true); });
 }
 async function refreshDriver(quiet) {
   await guard(async () => {
@@ -1310,19 +1353,48 @@ function openDirections(addr) {
   const go = which => { if ($("dRemember").checked) localStorage.setItem("dmc_map", which); window.open(which === "apple" ? aUrl(addr) : gUrl(addr), "_blank"); closeModal(); if (S.role === "driver") renderDriver(); };
   $("dGoogle").onclick = () => go("google"); $("dApple").onclick = () => go("apple"); $("dCancel").onclick = closeModal;
 }
+/* Driver taps (Delivered, Undo, Out - left DMC) update the screen at once and are saved in the background, one at a time
+   and in order. If a save fails the screen goes back to what the server has. */
+let drvChain = Promise.resolve(), drvPending = 0, drvSnap = "";
+function showSync() { $("sync").classList.toggle("hidden", !drvPending); }
+const nowStamp = () => { const n = new Date(); return n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate()) + " " + p2(n.getHours()) + ":" + p2(n.getMinutes()); };
+function localStatus(st, v) {
+  const t = nowStamp(); st.status = v;
+  if (v === "out") { st.outAt = t; st.doneAt = ""; } else if (v === "delivered") { st.doneAt = t; if (!st.outAt) st.outAt = t; } else { st.outAt = ""; st.doneAt = ""; }
+}
+function drvSend(action, data) {
+  drvPending++; showSync();
+  drvChain = drvChain.then(async () => {
+    try {
+      const r = await api(action, data, true);
+      if (drvPending === 1 && S.role === "driver") { applyDriver(r); renderDriver(); }   // last save in the queue: take the server's version
+    } catch (e) {
+      console.error(e);
+      if (e.auth && S.role) { logout(); $("homeMsg").textContent = "Session expired - sign in again."; }
+      else if (drvPending === 1 && S.role === "driver") {
+        toast("That did not save (" + (e.message || e) + "). Showing what the server has.", 6000);
+        try { applyDriver(await api("load", null, true)); } catch (e2) { try { S.stops = JSON.parse(drvSnap); } catch (e3) { } }
+        renderDriver();
+      }
+    } finally { drvPending--; showSync(); }
+  });
+}
 function driverClick(e) {
   const b = e.target.closest("button"); if (!b || !b.dataset.act) return;
   const a = b.dataset.act;
   if (a === "dir") { openDirections(S.stops.find(s => s.id === b.dataset.id).address); return; }
   if (a === "mapreset") { localStorage.removeItem("dmc_map"); renderDriver(); toast("You'll be asked which map app to use next time."); return; }
-  guard(async () => {
-    let r;
-    if (a === "runundo") { for (const s of S.stops.filter(x => String(x.run) === b.dataset.run && x.status === "out")) r = await api("status", { id: s.id, status: "" }); }
-    else if (a === "runout") r = await api("runOut", { run: b.dataset.run });
-    else if (a === "deliver") r = await api("status", { id: b.dataset.id, status: "delivered" });
-    else if (a === "undo") r = await api("status", { id: b.dataset.id, status: "out" });
-    applyDriver(r); renderDriver();
-  });
+  if (!drvPending) drvSnap = JSON.stringify(S.stops);
+  if (a === "runundo") {
+    const mine = S.stops.filter(x => String(x.run) === b.dataset.run && x.status === "out");
+    if (!mine.length) return;
+    mine.forEach(x => localStatus(x, "")); renderDriver(); drvSend("status", { ids: mine.map(x => x.id), status: "" });
+  } else if (a === "runout") {
+    S.stops.forEach(x => { if (String(x.run) === b.dataset.run && !x.status) localStatus(x, "out"); }); renderDriver(); drvSend("runOut", { run: b.dataset.run });
+  } else if (a === "deliver" || a === "undo") {
+    const st = S.stops.find(x => x.id === b.dataset.id); if (!st) return;
+    const v = a === "deliver" ? "delivered" : "out"; localStatus(st, v); renderDriver(); drvSend("status", { id: st.id, status: v });
+  }
 }
 function renderDriverMap() {
   $("drvBody").innerHTML = '<div id="map" style="height:75vh"></div>'; $("drvBody").onclick = null;

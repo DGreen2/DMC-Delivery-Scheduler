@@ -4,6 +4,23 @@ The version shows on the sign-in screen, in the admin and driver headers, and in
 It is set by `APP_VERSION` near the top of the script in `index.html`. Any change to `Code.gs` is noted here
 and needs a new Apps Script deployment version.
 
+## v1.13 - 2026-12-24
+- **Faster and cheaper polling.** Each page now asks the server a tiny "anything changed?" question every 8 seconds
+  (it used to reload everything every 20 seconds) and only does a full load when something changed, so a driver's
+  Delivered shows up on the admin screen within about 8 seconds.
+- **Driver taps feel instant.** Delivered, Undo, "Out - left DMC" and "Undo Out" update the screen immediately and save in
+  the background, in order, with a small "Saving..." tag. If a save fails you get a message and the screen goes back to what
+  the server has. "Undo Out" now saves all its stops in one call instead of one call each.
+- **Less work per call in `Code.gs`:** reads (login, load, info) no longer wait for the script lock and use a cache for the
+  drivers, settings, list of days and admin passcode; saves write only the changed rows instead of the whole day; fewer
+  repeated Sheet reads. Editing the Sheet by hand clears the cache automatically (`onEdit`); a brand-new tab added by hand
+  can take up to 5 minutes to appear in the day list.
+- **Timing log.** Settings > **API timing** shows, per action, the time you waited, the time spent inside Apps Script and the
+  time spent waiting for the lock. The same numbers are printed in the browser console and, for the script side, in the
+  Apps Script **Executions** page.
+- **`Code.gs` changed (API version 6): deploy a new version.** Until then the page shows
+  "The Google Sheet script is out of date". No new columns.
+
 ## v1.12 - 2026-12-23
 - **Import CSV popup:** the day name is pre-filled from the file name (without `.csv`); no drivers are pre-ticked any more,
   with a grey note explaining the driver section; the third column is now called **Capacity per run**.
