@@ -1,5 +1,5 @@
 /**
- * DMC Delivery Scheduler - Apps Script backend  (API version 4)
+ * DMC Delivery Scheduler - Apps Script backend  (API version 5)
  *
  * Bound to a Google Sheet (Extensions > Apps Script). Tabs:
  *   Drivers   - the master list of drivers: Driver ID, Name, Passcode, Active, then one "Day: <name>" column per
@@ -19,7 +19,7 @@
  * and then removes the old DRIVER_n_PASSCODE properties.
  */
 
-const API_VERSION = 4;
+const API_VERSION = 5;
 const DRIVERS_SHEET = 'Drivers';
 const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
 const DAY_PREFIX = 'Day: ';
@@ -200,18 +200,21 @@ function rosterFor_(rd, day) {
   return rd.drivers.filter(function (d) { return d.days[day]; }).map(function (d) { return d.id; });
 }
 
-// A roster cell is "1" (works all day) or a time range such as "11:00-17:00", "11:00-" or "-15:00".
+// A roster cell is "1" (works all day) or a time range such as "11:00-17:00", "11:00-" or "-15:00",
+// optionally followed by |N (orders per run).
 function normTime_(t) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
   if (!m) return '';
   const h = +m[1], mi = +m[2];
   return (h > 23 || mi > 59) ? '' : (h < 10 ? '0' : '') + h + ':' + m[2];
 }
+// An optional "|N" suffix is the driver's orders per run that day, e.g. "1|4" or "08:00-|4".
 function parseAvail_(cell) {
-  const m = /^(\d{1,2}:\d{2})?\s*-\s*(\d{1,2}:\d{2})?$/.exec(String(cell || '').trim());
-  if (!m) return null;
-  const from = normTime_(m[1]), to = normTime_(m[2]);
-  return (from || to) ? { from: from, to: to } : null;
+  const parts = String(cell || '').split('|');
+  const m = /^(\d{1,2}:\d{2})?\s*-\s*(\d{1,2}:\d{2})?$/.exec(parts[0].trim());
+  const from = m ? normTime_(m[1]) : '', to = m ? normTime_(m[2]) : '';
+  const n = parseInt(parts[1], 10), cap = n > 0 ? Math.min(n, 20) : '';
+  return (from || to || cap) ? { from: from, to: to, cap: cap } : null;
 }
 function availFor_(rd, day) {
   const out = {};
@@ -238,7 +241,8 @@ function writeRoster_(sh, day, ids, avail) {
     const id = String(r[0]);
     if (ids.indexOf(id) < 0) return [''];
     const a = avail[id] || {}, from = normTime_(a.from), to = normTime_(a.to);
-    return [(from || to) ? from + '-' + to : '1'];
+    const n = parseInt(a.cap, 10), capSuffix = n > 0 ? '|' + Math.min(n, 20) : '';
+    return [((from || to) ? from + '-' + to : '1') + capSuffix];
   }));
 }
 

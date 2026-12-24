@@ -7,7 +7,11 @@ and needs a new Apps Script deployment version.
 ## v1.10 - 2026-12-23
 - **Schedule tab printing:** **Print full schedule** (as before) and **Print each driver (1 page each)**, which prints
   one page per driver with the day name on top (unassigned stops are left out of that version).
-- `Code.gs` unchanged.
+- **Orders per run is now per driver, per day.** In **Edit drivers for this day** (and the import / new-day dialogs) each
+  ticked driver has a **Per run** box (default is the Settings value, 3). Auto-assign uses each driver's own limit, and the
+  driver badges on the Stops tab show it, e.g. "Quinn (from 8:00 AM, 4/run)". The Settings value is now just the default.
+- **`Code.gs` changed (API version 5): deploy a new version.** No new columns: the capacity rides in the existing
+  `Day: <name>` cell as a `|N` suffix (e.g. `08:00-|4`), so old days keep working.
 
 ## v1.9 - 2026-12-23
 - **Rename day.** Settings has a **Rename day** button: a popup asks for the new name, pre-filled with the current one.
