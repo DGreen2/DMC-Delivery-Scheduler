@@ -906,7 +906,7 @@ function renderSchedule() {
     else {
       const deps = mine.map(s => toMin(s.depart)).filter(x => !isNaN(x));
       const ends = mine.filter(s => !isNaN(toMin(s.eta))).map(s => toMin(s.eta) + (+s.svc || 0));
-      if (deps.length && ends.length) html += `<div style="margin:-2px 0 8px;font-size:14px"><b>Starts</b> ${fmt12(to24(Math.min(...deps)))} <span style="color:var(--mut)">(leaves DMC)</span> &nbsp;·&nbsp; <b>Ends</b> ~${fmt12(to24(Math.max(...ends)))} <span style="color:var(--mut)">(last delivery done)</span></div>`;
+      if (deps.length && ends.length) html += `<div style="margin:-2px 0 8px;font-size:14px"><b>Starts</b> ${fmt12(to24(Math.min(...deps))).replace(" ", "\u00a0")} <span style="color:var(--mut)">(leaves DMC)</span><br><b>Ends</b> ~${fmt12(to24(Math.max(...ends))).replace(" ", "\u00a0")} <span style="color:var(--mut)">(last delivery done)</span></div>`;
     }
     Object.keys(runs).forEach(r => {
       const list = runs[r], first = list[0];
