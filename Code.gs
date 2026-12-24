@@ -30,9 +30,9 @@
 const API_VERSION = 6;
 const READ_ACTIONS = { info: 1, login: 1, load: 1 };   // answered without the lock when the caches are warm
 const NEED_LOCK = { needLock: true };                  // thrown by a lock-free read that has to hit the Sheet
-const CACHE_TTL = 300;                                 // seconds; also cleared on every write and manual edit
+const CACHE_TTL = 1800;                                // seconds; also cleared by writes that change drivers/settings/days and by manual edits
 const CACHE_KEYS = ['drivers', 'settings', 'days', 'adminpass'];
-const CTX = { held: false, nocache: false, authed: false };   // per-execution state
+const CTX = { held: false, nocache: false, authed: false, stopsOnly: false };   // per-execution state
 const DRIVERS_SHEET = 'Drivers';
 const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
 const DAY_PREFIX = 'Day: ';
@@ -108,7 +108,7 @@ function doPost(e) {
       out = { ok: false, error: String(err.message || err) };
     } finally {
       if (!isRead && CTX.authed) {
-        const nv = touch_();
+        const nv = touch_(CTX.stopsOnly);   // stop-only changes leave the cached drivers/settings/days alone
         if (out && out.ok) out.ver = nv;
       }
       lock.releaseLock();
@@ -142,11 +142,11 @@ function getVer_() {
 }
 
 // Call after any change to the data (the lock is held, or it is a manual Sheet edit).
-function touch_() {
+function touch_(keepCaches) {
   const v = String(Date.now());
   PropertiesService.getScriptProperties().setProperty('VER', v);
   const c = CacheService.getScriptCache();
-  c.removeAll(CACHE_KEYS);
+  if (!keepCaches) c.removeAll(CACHE_KEYS);
   c.put('ver', v, 21600);
   return v;
 }
@@ -415,6 +415,7 @@ function admin_(req) {
     }
 
     case 'update': {
+      CTX.stopsOnly = true;
       const sh = daySheet_(req.day);
       const rs = readStopsRows_(sh), stops = rs.stops;
       const known = {};
@@ -435,6 +436,7 @@ function admin_(req) {
     }
 
     case 'add': {
+      CTX.stopsOnly = true;
       const sh = daySheet_(req.day);
       const stops = readStops_(sh);
       const st = blank_();
@@ -448,6 +450,7 @@ function admin_(req) {
     }
 
     case 'delete': {
+      CTX.stopsOnly = true;
       const sh = daySheet_(req.day);
       const gone = {};
       (req.ids || []).forEach(function (id) { gone[id] = true; });
@@ -553,6 +556,7 @@ function driver_(req, id) {
   let stops = null;
 
   if (req.action === 'status' || req.action === 'runOut') {
+    CTX.stopsOnly = true;
     if (!sh) throw new Error('No active day.');
     const rs = readStopsRows_(sh);
     stops = rs.stops;

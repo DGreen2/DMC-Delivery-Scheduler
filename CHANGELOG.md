@@ -14,7 +14,8 @@ and needs a new Apps Script deployment version.
 - **Less work per call in `Code.gs`:** reads (login, load, info) no longer wait for the script lock and use a cache for the
   drivers, settings, list of days and admin passcode; saves write only the changed rows instead of the whole day; fewer
   repeated Sheet reads. Editing the Sheet by hand clears the cache automatically (`onEdit`); a brand-new tab added by hand
-  can take up to 5 minutes to appear in the day list.
+  can take up to 30 minutes to appear in the day list. Stop-only changes (Delivered, Out, editing or assigning stops) keep
+  the cache, so the next load stays fast.
 - **Timing log.** Settings > **API timing** shows, per action, the time you waited, the time spent inside Apps Script and the
   time spent waiting for the lock. The same numbers are printed in the browser console and, for the script side, in the
   Apps Script **Executions** page.
