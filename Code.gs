@@ -32,7 +32,7 @@ const READ_ACTIONS = { info: 1, login: 1, load: 1 };   // answered without the l
 const NEED_LOCK = { needLock: true };                  // thrown by a lock-free read that has to hit the Sheet
 const CACHE_TTL = 1800;                                // seconds; also cleared by writes that change drivers/settings/days and by manual edits
 const CACHE_KEYS = ['drivers', 'settings', 'days', 'adminpass'];
-const CTX = { held: false, nocache: false, authed: false, stopsOnly: false };   // per-execution state
+const CTX = { held: false, nocache: false, authed: false, stopsOnly: false, pre: null, memo: {} };   // per-execution state
 const DRIVERS_SHEET = 'Drivers';
 const DRIVER_HEADERS = ['Driver ID', 'Name', 'Passcode', 'Active'];
 const DAY_PREFIX = 'Day: ';
@@ -74,7 +74,7 @@ function doPost(e) {
   }
 
   // Cheap change check: no auth, no lock, no Sheet access.
-  if (req.action === 'ping') return json_({ ok: true, apiVersion: API_VERSION, ver: getVer_(), ms: Date.now() - t0 });
+  if (req.action === 'ping') return json_({ ok: true, apiVersion: API_VERSION, ver: getVer_(true), ms: Date.now() - t0 });
 
   const isRead = !!READ_ACTIONS[req.action];
   let out = null, waited = 0;
@@ -100,6 +100,7 @@ function doPost(e) {
     waited = Date.now() - w0;
     CTX.held = true;
     CTX.nocache = !isRead;
+    CTX.pre = null; CTX.memo = {};   // anything fetched before we had the lock may be out of date
     try {
       const v = isRead ? getVer_() : null;
       out = handle_(req);
@@ -131,12 +132,17 @@ function handle_(req) {
 
 // ---------- change counter + cache ----------
 
-function getVer_() {
-  const c = CacheService.getScriptCache();
-  let v = c.get('ver');
+// One cache round trip fetches everything a request needs (each call to Google costs time).
+function cacheAll_() {
+  if (!CTX.pre) CTX.pre = CacheService.getScriptCache().getAll(CACHE_KEYS.concat(['ver']));
+  return CTX.pre;
+}
+
+function getVer_(onlyVer) {
+  let v = onlyVer ? CacheService.getScriptCache().get('ver') : cacheAll_()['ver'];
   if (!v) {
     v = PropertiesService.getScriptProperties().getProperty('VER') || '0';
-    c.put('ver', v, CTX.held ? 21600 : 30);   // short TTL without the lock, so a lost race can't stick
+    CacheService.getScriptCache().put('ver', v, CTX.held ? 21600 : 30);   // short TTL without the lock, so a lost race can't stick
   }
   return v;
 }
@@ -155,14 +161,20 @@ function touch_(keepCaches) {
 function onEdit() { touch_(); }
 
 // Returns the cached value, or builds it. Building touches the Sheet, so a lock-free read bails out to the locked path.
+// Writes that only touch stops (CTX.stopsOnly) may use the cache too, because they never change what is cached.
 function cached_(key, build) {
-  if (!CTX.nocache) {
-    const hit = CacheService.getScriptCache().get(key);
-    if (hit !== null) return JSON.parse(hit);
+  const bypass = CTX.nocache && !CTX.stopsOnly;
+  if (!bypass) {
+    if (CTX.memo[key] !== undefined) return CTX.memo[key];
+    const hit = cacheAll_()[key];
+    if (hit !== undefined && hit !== null) return (CTX.memo[key] = JSON.parse(hit));
   }
   if (!CTX.held) throw NEED_LOCK;
   const v = build();
-  if (!CTX.nocache) { try { CacheService.getScriptCache().put(key, JSON.stringify(v), CACHE_TTL); } catch (err) { } }
+  if (!bypass) {
+    CTX.memo[key] = v;
+    try { CacheService.getScriptCache().put(key, JSON.stringify(v), CACHE_TTL); } catch (err) { }
+  }
   return v;
 }
 
@@ -380,6 +392,7 @@ function saveDrivers_(list) {
 // ---------- admin actions ----------
 
 function admin_(req) {
+  if (req.action === 'update' || req.action === 'add' || req.action === 'delete') CTX.stopsOnly = true;   // before any cached read
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const s = settings_();
 
@@ -415,7 +428,6 @@ function admin_(req) {
     }
 
     case 'update': {
-      CTX.stopsOnly = true;
       const sh = daySheet_(req.day);
       const rs = readStopsRows_(sh), stops = rs.stops;
       const known = {};
@@ -436,7 +448,6 @@ function admin_(req) {
     }
 
     case 'add': {
-      CTX.stopsOnly = true;
       const sh = daySheet_(req.day);
       const stops = readStops_(sh);
       const st = blank_();
@@ -450,7 +461,6 @@ function admin_(req) {
     }
 
     case 'delete': {
-      CTX.stopsOnly = true;
       const sh = daySheet_(req.day);
       const gone = {};
       (req.ids || []).forEach(function (id) { gone[id] = true; });
@@ -539,16 +549,31 @@ function adminLoad_(day, stopsNow) {   // stopsNow: the day's stops when the cal
   day = day || s.activeDay || days[0] || '';
   if (days.indexOf(day) < 0) day = days[0] || '';
   const rd = readDrivers_();
+  let stops = [];
+  if (day) {
+    stops = stopsNow;
+    if (!stops) {
+      const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(day);   // day comes from the cached list of valid days
+      if (!sh) {   // a tab was deleted by hand: drop the stale cache and start over
+        if (!CTX.held) throw NEED_LOCK;
+        CacheService.getScriptCache().removeAll(CACHE_KEYS);
+        CTX.memo = {}; CTX.pre = null;
+        return adminLoad_('');
+      }
+      stops = readStops_(sh);
+    }
+  }
   return {
     ok: true, role: 'admin', apiVersion: API_VERSION, settings: s, days: days, day: day,
     drivers: publicDrivers_(rd), roster: day ? rosterFor_(rd, day) : [], avail: day ? availFor_(rd, day) : {},
-    stops: day ? (stopsNow || readStops_(daySheet_(day))) : []
+    stops: stops
   };
 }
 
 // ---------- driver actions ----------
 
 function driver_(req, id) {
+  if (req.action === 'status' || req.action === 'runOut') CTX.stopsOnly = true;   // before any cached read
   const s = settings_();
   const day = s.activeDay;
   const sh = day ? SpreadsheetApp.getActiveSpreadsheet().getSheetByName(day) : null;
@@ -556,7 +581,6 @@ function driver_(req, id) {
   let stops = null;
 
   if (req.action === 'status' || req.action === 'runOut') {
-    CTX.stopsOnly = true;
     if (!sh) throw new Error('No active day.');
     const rs = readStopsRows_(sh);
     stops = rs.stops;

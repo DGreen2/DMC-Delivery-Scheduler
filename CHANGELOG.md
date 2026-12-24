@@ -15,7 +15,7 @@ and needs a new Apps Script deployment version.
   drivers, settings, list of days and admin passcode; saves write only the changed rows instead of the whole day; fewer
   repeated Sheet reads. Editing the Sheet by hand clears the cache automatically (`onEdit`); a brand-new tab added by hand
   can take up to 30 minutes to appear in the day list. Stop-only changes (Delivered, Out, editing or assigning stops) keep
-  the cache, so the next load stays fast.
+  the cache, so the next load stays fast. Those changes also use the cache themselves, and each call fetches the cache in one round trip.
 - **Timing log.** Settings > **API timing** shows, per action, the time you waited, the time spent inside Apps Script and the
   time spent waiting for the lock. The same numbers are printed in the browser console and, for the script side, in the
   Apps Script **Executions** page.
